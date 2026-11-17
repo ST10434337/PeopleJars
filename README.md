@@ -1,0 +1,109 @@
+# People Jars
+
+A small, offline app for keeping the things people say. No account, nothing leaves the phone.
+
+Built with Expo (SDK 58), React Native and TypeScript.
+
+## Test it on your phone with Expo Go
+
+1. Install **Expo Go** from the Play Store (it supports SDK 58).
+2. Run `npm run go` (or click **go** under NPM Scripts in VS Code's Explorer).
+3. Scan the QR code with Expo Go. The phone and this PC need to be on the same Wi-Fi; if it will not connect, use `npm run go:tunnel`. `npm run go:clear` also clears the bundler cache.
+
+Code changes reload on the phone as you save. Expo Go is a separate app with its own storage: it does not touch the installed People Jars app or its notes, and its jar starts empty (restore a backup into it to test with real data). It only works while the PC is serving the app.
+
+To try it in a browser instead: `npm run web`.
+
+## Build an APK on this PC
+
+```bash
+npm run apk
+```
+
+Builds a release APK locally (nothing is uploaded) and writes `PeopleJars.apk` in this folder. Copy it to the phone (USB, Drive, Quick Share…), open it, and allow "install unknown apps" if Android asks. It uses the Android SDK and JDK that come with Android Studio. The first build takes a while; later ones are quicker. `npm run apk:clean` regenerates the `android/` folder from scratch if a build gets into a strange state.
+
+**One-time setup: the signing key.** Android only installs an update over the app if it is signed with the same key. The key lives on Expo's servers, so download it once:
+
+```bash
+npm run apk:key
+```
+
+Pick the **preview** profile, then **credentials.json: Upload/Download credentials between EAS servers and your local json**, then **Download credentials from EAS to credentials.json**. That writes `credentials.json` and `credentials/android/keystore.jks`. Both are git-ignored; keep a copy somewhere safe, because without the key no future build can update the installed app.
+
+Each build bumps `android.versionCode` in `app.json` (Android will not install a lower version code over a higher one). Change `expo.version` in `app.json` yourself for the version name, e.g. 1.2.0.
+
+### Or build in the cloud
+
+`npm run apk:cloud` builds on Expo's servers instead (project `@buffellow/people-jars`, same key, version code from `app.json`). The free queue can take a long time. When it finishes, open the link it prints on the phone; builds are also listed at https://expo.dev/accounts/buffellow/projects/people-jars/builds.
+
+Installing a newer build over an older one keeps your notes. Uninstalling the app deletes them, so take a backup first (Settings → Save backup to a folder).
+
+The app icon is drawn by `scripts/make-icons.js`; run `npm run icons` after editing it.
+
+## What is in it
+
+| Tab | What it does |
+| --- | --- |
+| **Jar** | The jar of notes. Shake the phone (or tap the jar) for a random note. Notes marked `[E]` live in a second **explicit jar** (purple, skull label): swipe across or tap the arrows to reach it, only while unlocked (or when no passcode is set). |
+| **Log** | Add a **quote**, **joke** or **fact** (see below). Date is "just now", a picked date/time, or none. Flags: `[E]` explicit, favourite. Optional "Related to" people. |
+| **Search** | Free-text search plus filters: people, day of the week, date range, exact/paraphrase, favourites, `[E]`. Shows how many quotes matched and who said them. |
+| **Stats** | Quotes per month, who said the most, day of week, time of day, exact vs paraphrase. Scope to all time, a year, or a month (tap a bar). |
+| **People** | Everyone you have quoted. Tap for a profile with all their quotes; tap a day on their weekday chart to list only what they said on that day. Rename, recolour, merge two people, or delete. |
+
+**Settings** (cog, top right): passcode, jar options, CSV export, backup, import, erase.
+
+### Jar options (Settings → Jar)
+
+- **Hidden from the jar:** people whose notes never come out of either jar (anything they said, told, or that is about them; being only "related" does not count). They still show in Search, Stats and profiles. With a passcode set, changing the list needs the passcode, and while locked Settings shows only how many people are hidden.
+- **Show the date / Show the time:** what the drawn note shows. Hiding the date hides the time too.
+- **Explicit notes in the normal jar too:** off by default, so `[E]` notes only come out of the explicit jar.
+
+### Quotes, jokes and facts
+
+- **Quote:** lines said by real people, each "exact" or 'paraphrased', with optional context and an optional note per line (e.g. "while holding a spoon").
+- **Joke:** told by one person. The lines are said by *characters* typed inside the joke ("Her", "the bartender") or are narration; characters never become People. The last line is the punchline unless you mark an earlier line "Punchline starts here", or switch on **No punchline**. The punchline stays hidden everywhere until tapped. Word for word or paraphrased is set once per joke.
+- **Fact:** something about one person. Shows on their profile, in search and in the jar, but not in Stats.
+- **Related to:** any note can list related people; it then also shows on their profiles.
+
+Editing a note lets you change its type. Turning a quote into a joke turns each line's person into a character of the same name, so placeholder people made for old jokes can then be deleted from the People tab.
+
+Notes saved by version 1.0 are read as quotes, so updating keeps everything.
+
+### Locking (passcode)
+
+Mark a note `[E]` and, once a passcode is set in Settings, it is hidden everywhere (lists, stats, the jar) until the passcode is entered. **Lock all facts** in Settings hides every fact the same way. Everything locks again when the app goes to the background. There is no "forgot passcode" recovery.
+
+### Updating the app
+
+Install a new APK over the old one; don't uninstall first (uninstalling deletes the data). Builds from this project share an app ID and signing key, so Android treats each one as an update and keeps your notes. Take a backup first anyway (Settings → Save backup to a folder).
+
+### Importing
+
+Log → "Import from WhatsApp or a notepad". Paste text, check the preview, fix anything, import. `sample-import.txt` is an example to try.
+
+- WhatsApp copy format is recognised: `[16/11, 21:10] You: ...` (no year = this year), also `[21:10, 16/11/2025]`, 12-hour times, and exported chats (`16/11/2025, 21:10 - You: ...`).
+- Inside a message: `Dave: "exact"`, `Dave: 'paraphrase'`, `"exact" - Dave`. Other lines become context. `[E]` marks it explicit.
+- Plain notes with no timestamps are split on blank lines (or one per line). A line that is only a date applies to the notes below it.
+- Names that do not exist yet are created. Notes already in the jar are detected and unticked.
+
+### Export and backup
+
+Data is stored only on the device, so uninstalling the app (or clearing Expo Go's data) deletes it. Settings has two ways to get it out:
+
+- **CSV (for spreadsheets):** "Share quotes as CSV" opens the share sheet (Drive, email, Files…); on Android "Save CSV to a folder" writes it straight to a folder you pick. One row per quote with columns `Date, Time, Day, Person, Type, Quote, Context, Explicit, Favourite, Note ID, Line, Added`. Lines from the same note share a Note ID. 
+- **Backup file (for restoring):** "Share backup file" / "Save backup to a folder" writes a `.json` file holding everything. "Restore from a backup file" merges it back in, keeping what is already there. The CSV cannot be restored; use the backup file for that.
+
+If a passcode is set, exporting asks for it first, because the files include explicit quotes.
+
+## Code map
+
+```
+src/app/            screens (Expo Router): (tabs)/ index, log, search, stats, people
+                    entry/[id], person/[id], import, settings
+src/components/     EntryEditor, EntryCard, PersonPicker, DatePickerModal,
+                    PasscodeModal, Jar, charts, ui
+src/lib/            store.tsx (state + storage), parseImport.ts, query.ts,
+                    dates.ts, types.ts, theme.ts
+```
+
+Checks: `npx tsc --noEmit` and `npx expo-doctor`.

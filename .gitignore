@@ -39,3 +39,11 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# built app files
+*.apk
+*.aab
+
+# EAS signing key downloaded for local builds (npm run apk:key). Never commit.
+credentials.json
+credentials/

@@ -1,0 +1,116 @@
+import type { Entry, EntryType, QuoteKind, QuoteLine, RelatedRef, Settings } from './types';
+
+export const TYPE_LABEL: Record<EntryType, string> = { quote: 'Quote', joke: 'Joke', fact: 'Fact' };
+
+const asString = (v: unknown): string => (typeof v === 'string' ? v : v == null ? '' : String(v));
+
+/**
+ * Brings a stored or restored note up to the current shape. Notes saved before
+ * jokes and facts existed have no type, so they become quotes.
+ */
+export function normalizeEntry(raw: unknown, makeId: () => string): Entry | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const e = raw as Partial<Entry> & Record<string, unknown>;
+  if (typeof e.id !== 'string' || !Array.isArray(e.lines)) return null;
+  const type: EntryType = e.type === 'joke' || e.type === 'fact' ? e.type : 'quote';
+  const lines: QuoteLine[] = (e.lines as unknown[]).filter(Boolean).map((rawLine) => {
+    const l = rawLine as Partial<QuoteLine>;
+    const line: QuoteLine = {
+      id: typeof l.id === 'string' && l.id ? l.id : makeId(),
+      personId: type === 'quote' && typeof l.personId === 'string' ? l.personId : null,
+      text: asString(l.text),
+      kind: l.kind === 'paraphrase' ? 'paraphrase' : 'direct',
+    };
+    if (type === 'joke') line.character = asString(l.character);
+    if (l.note) line.note = asString(l.note);
+    return line;
+  });
+  const related: RelatedRef[] = Array.isArray(e.related)
+    ? (e.related as RelatedRef[]).filter((r) => r && r.kind === 'person' && typeof r.id === 'string')
+    : [];
+  const punchlineId =
+    type === 'joke' && typeof e.punchlineId === 'string' && lines.some((l) => l.id === e.punchlineId) ? e.punchlineId : null;
+  return {
+    id: e.id,
+    type,
+    ownerId: type !== 'quote' && typeof e.ownerId === 'string' ? e.ownerId : null,
+    lines,
+    context: type === 'fact' ? '' : asString(e.context),
+    punchlineId,
+    related,
+    saidAt: typeof e.saidAt === 'number' ? e.saidAt : null,
+    hasTime: !!e.hasTime,
+    explicit: !!e.explicit,
+    starred: !!e.starred,
+    createdAt: typeof e.createdAt === 'number' ? e.createdAt : Date.now(),
+    source: e.source === 'import' ? 'import' : 'manual',
+  };
+}
+
+export interface Credit {
+  personId: string | null;
+  kind: QuoteKind;
+}
+
+/** Who gets credit for saying something in this note: each quote line, or the joke teller once. Facts: nobody. */
+export function credits(e: Entry): Credit[] {
+  if (e.type === 'quote') return e.lines.map((l) => ({ personId: l.personId, kind: l.kind }));
+  if (e.type === 'joke') return [{ personId: e.ownerId, kind: e.lines[0]?.kind ?? 'direct' }];
+  return [];
+}
+
+/** How a person is part of a note: said/told/is the subject of it, only related to it, or not at all. */
+export function involvement(e: Entry, personId: string): 'direct' | 'related' | null {
+  if (e.ownerId === personId) return 'direct';
+  if (e.type === 'quote' && e.lines.some((l) => l.personId === personId)) return 'direct';
+  if (e.related.some((r) => r.id === personId)) return 'related';
+  return null;
+}
+
+/** Every person directly in a note (not related ones). */
+export function directPeople(e: Entry): string[] {
+  const ids = new Set<string>();
+  if (e.ownerId) ids.add(e.ownerId);
+  if (e.type === 'quote') for (const l of e.lines) if (l.personId) ids.add(l.personId);
+  return [...ids];
+}
+
+/** Rewrites every person reference. Return null from `map` to remove the reference. */
+export function mapPeople(e: Entry, map: (id: string) => string | null): Entry {
+  const seen = new Set<string>();
+  const related: RelatedRef[] = [];
+  for (const r of e.related) {
+    const id = map(r.id);
+    if (id && !seen.has(id)) {
+      seen.add(id);
+      related.push({ kind: 'person', id });
+    }
+  }
+  return {
+    ...e,
+    ownerId: e.ownerId ? map(e.ownerId) : null,
+    lines: e.lines.map((l) => (l.personId ? { ...l, personId: map(l.personId) } : l)),
+    related,
+  };
+}
+
+export function mentionsPerson(e: Entry, id: string): boolean {
+  return e.ownerId === id || e.related.some((r) => r.id === id) || e.lines.some((l) => l.personId === id);
+}
+
+/** Index of the first punchline line, or -1 when there is none. */
+export function punchlineIndex(e: Pick<Entry, 'type' | 'lines' | 'punchlineId'>): number {
+  if (e.type !== 'joke' || !e.punchlineId) return -1;
+  return e.lines.findIndex((l) => l.id === e.punchlineId);
+}
+
+/** Kept out of the jars: someone hidden speaks in it, told it, or it is about them ("related" does not count). */
+export function hiddenFromJar(e: Entry, hidden: string[]): boolean {
+  if (!hidden.length) return false;
+  return directPeople(e).some((id) => hidden.includes(id));
+}
+
+/** Hidden while the passcode lock is on. */
+export function isLockable(e: Entry, settings: Settings): boolean {
+  return e.explicit || (e.type === 'fact' && settings.lockFacts);
+}
