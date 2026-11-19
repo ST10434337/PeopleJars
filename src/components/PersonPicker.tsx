@@ -3,7 +3,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { FlatList, KeyboardAvoidingView, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useStore } from '@/lib/store';
+import { useActions, useData } from '@/lib/store';
 import { colors, radius, space } from '@/lib/theme';
 import { Person } from '@/lib/types';
 
@@ -32,7 +32,8 @@ export function PersonPicker({
   title?: string;
   allowCreate?: boolean;
 }) {
-  const { people, allEntries, addPerson } = useStore();
+  const { people, allEntries } = useData();
+  const { addPerson } = useActions();
   const insets = useSafeAreaInsets();
   const [query, setQuery] = useState('');
 

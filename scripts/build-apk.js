@@ -5,6 +5,7 @@
  *   npm run apk                  build, signed with the app's real key from credentials.json
  *   npm run apk -- --clean       regenerate the android/ folder from scratch first (slower)
  *   npm run apk -- --debug-key   allow a build signed with the debug key (will NOT install over the real app)
+ *   npm run apk -- --all-abis    also include x86 code for emulators (phones only need ARM)
  *
  * Needs JDK 17 and the Android SDK (both come with Android Studio).
  * credentials.json + credentials/android/keystore.jks come from `npm run apk:key` (one time).
@@ -124,7 +125,41 @@ if (fs.readFileSync(pkgPath, 'utf8') !== pkgBefore) fs.writeFileSync(pkgPath, pk
 
 // ---- 5. Gradle --------------------------------------------------------------
 
-const gradleArgs = ['assembleRelease', '--console=plain'];
+/**
+ * Newest CMake in the SDK. AGP defaults to CMake 3.22, whose ninja 1.10 cannot handle Windows paths over
+ * 260 characters, and react-native-reanimated's object paths go past that. ninja 1.12+ (CMake 3.30+) can.
+ */
+function newestCmake() {
+  const dir = path.join(sdk, 'cmake');
+  try {
+    const versions = fs
+      .readdirSync(dir)
+      .filter((v) => /^\d+\.\d+/.test(v) && fs.existsSync(path.join(dir, v, 'bin', isWin ? 'cmake.exe' : 'cmake')))
+      .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
+    return versions[0] ? { version: versions[0], dir: path.join(dir, versions[0]) } : null;
+  } catch {
+    return null;
+  }
+}
+
+const propsEscape = (p) => p.replace(/\\/g, '\\\\').replace(/:/g, '\\:');
+const localProps = [`sdk.dir=${propsEscape(sdk)}`];
+const cmake = newestCmake();
+if (cmake && isWin) {
+  const [major, minor] = cmake.version.split('.').map(Number);
+  if (major > 3 || (major === 3 && minor >= 30)) {
+    localProps.push(`cmake.dir=${propsEscape(cmake.dir)}`);
+    say(`Using CMake ${cmake.version} (handles long Windows paths)`);
+  } else {
+    say(`Only CMake ${cmake.version} is installed; if the build fails on a long path, install CMake 3.30+ in Android Studio's SDK Manager.`);
+  }
+}
+fs.writeFileSync(path.join(androidDir, 'local.properties'), localProps.join('\n') + '\n');
+
+// Real phones are ARM; skipping the x86 emulator builds roughly halves the build time.
+const abis = args.has('--all-abis') ? 'armeabi-v7a,arm64-v8a,x86,x86_64' : 'armeabi-v7a,arm64-v8a';
+
+const gradleArgs = ['assembleRelease', '--console=plain', `-PreactNativeArchitectures=${abis}`];
 if (signing) {
   gradleArgs.push(
     `-Pandroid.injected.signing.store.file=${signing.file}`,

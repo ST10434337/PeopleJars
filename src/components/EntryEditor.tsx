@@ -3,12 +3,13 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import { formatWhen } from '@/lib/dates';
-import { newLine, uid, useStore } from '@/lib/store';
+import { newLine, uid, useData, useLock } from '@/lib/store';
 import { colors, radius, space } from '@/lib/theme';
 import { EntryDraft, EntryType, Person, QuoteKind, QuoteLine } from '@/lib/types';
 
 import { CharacterPicker } from './CharacterPicker';
 import { DatePickerModal } from './DatePickerModal';
+import { FutureTag } from './FutureTag';
 import { PersonPicker } from './PersonPicker';
 import { Avatar, Button, Chip, SectionTitle, Segmented } from './ui';
 
@@ -44,7 +45,8 @@ export function EntryEditor({
   keyboardOffset?: number;
   header?: React.ReactNode;
 }) {
-  const { people, peopleById, settings, hasPasscode } = useStore();
+  const { people, peopleById } = useData();
+  const { hasPasscode } = useLock();
   const [draft, setDraft] = useState<EntryDraft>(initial);
   const [picker, setPicker] = useState<PickerTarget | null>(null);
   const [characterFor, setCharacterFor] = useState<string | null>(null);
@@ -140,6 +142,45 @@ export function EntryEditor({
     }
     return seen;
   }, [draft.lines]);
+
+  /** Moves a line up (-1) or down (+1). Its person, words and note go with it; a punchline marker on it moves too. */
+  const moveLine = (id: string, dir: -1 | 1) =>
+    setDraft((d) => {
+      const i = d.lines.findIndex((l) => l.id === id);
+      const j = i + dir;
+      if (i < 0 || j < 0 || j >= d.lines.length) return d;
+      const lines = [...d.lines];
+      [lines[i], lines[j]] = [lines[j], lines[i]];
+      return { ...d, lines };
+    });
+
+  /** Up/down arrows and the bin for a line. */
+  const lineTools = (line: QuoteLine, index: number) =>
+    draft.lines.length > 1 ? (
+      <View style={styles.lineTools}>
+        <Pressable
+          onPress={() => moveLine(line.id, -1)}
+          disabled={index === 0}
+          hitSlop={6}
+          style={[styles.moveBtn, index === 0 && { opacity: 0.25 }]}
+          accessibilityRole="button"
+          accessibilityLabel={`Move line ${index + 1} up`}>
+          <Ionicons name="chevron-up" size={18} color={colors.ink} />
+        </Pressable>
+        <Pressable
+          onPress={() => moveLine(line.id, 1)}
+          disabled={index === draft.lines.length - 1}
+          hitSlop={6}
+          style={[styles.moveBtn, index === draft.lines.length - 1 && { opacity: 0.25 }]}
+          accessibilityRole="button"
+          accessibilityLabel={`Move line ${index + 1} down`}>
+          <Ionicons name="chevron-down" size={18} color={colors.ink} />
+        </Pressable>
+        <Pressable onPress={() => removeLine(line.id)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Remove line ${index + 1}`}>
+          <Ionicons name="trash-outline" size={20} color={colors.sub} />
+        </Pressable>
+      </View>
+    ) : null;
 
   const removeLine = (id: string) =>
     setDraft((d) => ({
@@ -249,11 +290,7 @@ export function EntryEditor({
             </Text>
             <Ionicons name="chevron-down" size={16} color={colors.sub} />
           </Pressable>
-          {draft.lines.length > 1 ? (
-            <Pressable onPress={() => removeLine(line.id)} hitSlop={10} accessibilityRole="button" accessibilityLabel={`Remove line ${index + 1}`}>
-              <Ionicons name="trash-outline" size={20} color={colors.sub} />
-            </Pressable>
-          ) : null}
+          {lineTools(line, index)}
         </View>
         <View style={styles.quoteRow}>
           <Text style={[styles.quoteMark, { color: kindColor }]}>{line.kind === 'direct' ? '“' : '‘'}</Text>
@@ -310,11 +347,7 @@ export function EntryEditor({
               </Text>
               <Ionicons name="chevron-down" size={16} color={colors.sub} />
             </Pressable>
-            {draft.lines.length > 1 ? (
-              <Pressable onPress={() => removeLine(line.id)} hitSlop={10} accessibilityRole="button" accessibilityLabel={`Remove line ${index + 1}`}>
-                <Ionicons name="trash-outline" size={20} color={colors.sub} />
-              </Pressable>
-            ) : null}
+            {lineTools(line, index)}
           </View>
           <View style={styles.quoteRow}>
             {!narration ? <Text style={[styles.quoteMark, { color: markColor }]}>{draft.wording === 'direct' ? '“' : '‘'}</Text> : null}
@@ -470,11 +503,14 @@ export function EntryEditor({
           ]}
         />
         {draft.dateMode === 'date' ? (
-          <Pressable style={styles.dateRow} onPress={() => setDateOpen(true)} accessibilityRole="button">
-            <Ionicons name="calendar-outline" size={20} color={colors.accent} />
-            <Text style={styles.dateText}>{formatWhen(draft.date, draft.hasTime)}</Text>
-            <Text style={styles.dateChange}>Change</Text>
-          </Pressable>
+          <>
+            <Pressable style={styles.dateRow} onPress={() => setDateOpen(true)} accessibilityRole="button">
+              <Ionicons name="calendar-outline" size={20} color={colors.accent} />
+              <Text style={styles.dateText}>{formatWhen(draft.date, draft.hasTime)}</Text>
+              <Text style={styles.dateChange}>Change</Text>
+            </Pressable>
+            <FutureTag ms={draft.date} hasTime={draft.hasTime} style={{ marginTop: space.sm }} />
+          </>
         ) : (
           <Text style={styles.hint}>
             {draft.dateMode === 'now'
@@ -506,9 +542,9 @@ export function EntryEditor({
         </View>
         {draft.type === 'fact' ? (
           <Text style={styles.hint}>
-            {hasPasscode && settings.lockFacts
-              ? 'All facts are locked behind your passcode (Settings).'
-              : 'Mark it [E] to lock this fact behind the passcode, or lock all facts in Settings.'}
+            {hasPasscode
+              ? 'Mark it [E] to lock this fact behind your passcode.'
+              : 'Mark it [E] to keep it private once you set a passcode in Settings.'}
           </Text>
         ) : null}
 
@@ -600,6 +636,16 @@ const styles = StyleSheet.create({
   punchRule: { flex: 1, height: 1, backgroundColor: colors.accent, opacity: 0.4 },
   punchDividerText: { fontSize: 12, fontWeight: '800', color: colors.accent },
   lineTop: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  lineTools: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  moveBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   personBtn: {
     flex: 1,
     flexDirection: 'row',

@@ -1,13 +1,39 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import React from 'react';
+import React, { useMemo } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
-import { StoreProvider, useStore } from '@/lib/store';
+import { StoreProvider, useData } from '@/lib/store';
 import { colors } from '@/lib/theme';
 
+const screenOptions = {
+  headerStyle: { backgroundColor: colors.bg },
+  headerTintColor: colors.ink,
+  headerTitleStyle: { fontWeight: '800' as const },
+  headerShadowVisible: false,
+  headerBackButtonDisplayMode: 'minimal' as const,
+  contentStyle: { backgroundColor: colors.bg },
+};
+
 function Screens() {
-  const { loaded } = useStore();
+  const { loaded } = useData();
+  // Made once, so new notes or settings never re-render the navigator itself.
+  const stack = useMemo(
+    () => (
+      <Stack screenOptions={screenOptions}>
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="entry/[id]" options={{ title: 'Edit note' }} />
+        <Stack.Screen name="person/[id]" options={{ title: 'Profile' }} />
+        <Stack.Screen name="import" options={{ title: 'Import notes' }} />
+        <Stack.Screen name="settings/index" options={{ title: 'Settings' }} />
+        <Stack.Screen name="settings/passcode" options={{ title: 'Passcode lock' }} />
+        <Stack.Screen name="settings/jars" options={{ title: 'Jars' }} />
+        <Stack.Screen name="settings/hidden" options={{ title: 'Hidden from the jars' }} />
+        <Stack.Screen name="settings/backup" options={{ title: 'Export and backup' }} />
+      </Stack>
+    ),
+    [],
+  );
   // Nothing may be saved before the stored jar has been read, so wait for it.
   if (!loaded) {
     return (
@@ -16,23 +42,7 @@ function Screens() {
       </View>
     );
   }
-  return (
-    <Stack
-      screenOptions={{
-        headerStyle: { backgroundColor: colors.bg },
-        headerTintColor: colors.ink,
-        headerTitleStyle: { fontWeight: '800' },
-        headerShadowVisible: false,
-        headerBackButtonDisplayMode: 'minimal',
-        contentStyle: { backgroundColor: colors.bg },
-      }}>
-      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-      <Stack.Screen name="entry/[id]" options={{ title: 'Edit note' }} />
-      <Stack.Screen name="person/[id]" options={{ title: 'Profile' }} />
-      <Stack.Screen name="import" options={{ title: 'Import notes' }} />
-      <Stack.Screen name="settings" options={{ title: 'Settings' }} />
-    </Stack>
-  );
+  return stack;
 }
 
 export default function RootLayout() {

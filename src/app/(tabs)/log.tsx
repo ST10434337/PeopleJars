@@ -6,12 +6,12 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { EntryEditor } from '@/components/EntryEditor';
 import { TYPE_LABEL } from '@/lib/model';
-import { newDraft, useStore } from '@/lib/store';
+import { newDraft, useActions } from '@/lib/store';
 import { colors, radius, space } from '@/lib/theme';
 import { EntryType } from '@/lib/types';
 
 export default function LogScreen() {
-  const { addEntry } = useStore();
+  const { addEntry } = useActions();
   const headerHeight = useHeaderHeight();
   const [formKey, setFormKey] = useState(0);
   const [saved, setSaved] = useState<{ at: number; type: EntryType } | null>(null);

@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import React, { useEffect, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { useStore } from '@/lib/store';
+import { useActions } from '@/lib/store';
 import { colors, space } from '@/lib/theme';
 
 const LENGTH = 4;
@@ -28,7 +28,7 @@ export function PasscodeModal({
   onClose: () => void;
   onDone?: () => void;
 }) {
-  const { unlock, checkPasscode, setPasscode, removePasscode } = useStore();
+  const { unlock, checkPasscode, setPasscode, removePasscode } = useActions();
   const [step, setStep] = useState<Step>('current');
   const [pin, setPin] = useState('');
   const [first, setFirst] = useState('');
@@ -55,7 +55,7 @@ export function PasscodeModal({
 
   const sub =
     mode === 'unlock'
-      ? 'Unlocks notes marked [E] (and facts, if they are locked).'
+      ? 'Unlocks notes marked [E].'
       : mode === 'remove'
         ? 'Locked notes will no longer be hidden.'
         : 'Notes marked [E] stay hidden until this is entered.';

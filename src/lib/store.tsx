@@ -1,65 +1,49 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Crypto from 'expo-crypto';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import { startOfDay } from './dates';
+import { loadAll, saveEntries, savePeople, saveSettings } from './db';
+import { UNLOCK_AT } from './jars';
 import { isLockable, mapPeople, normalizeEntry } from './model';
 import { personColors } from './theme';
 import { DEFAULT_SETTINGS, Entry, EntryDraft, EntryType, Person, QuoteLine, Settings } from './types';
 
 // ---------------------------------------------------------------------------
-// Persistence. Everything lives on the device in AsyncStorage. Entries are
-// split into chunks so no single stored value gets large enough to hit
-// Android's per-row read limit.
+// Persistence lives in db.ts (SQLite on the phone, local storage on the web).
+// Saves are diffed here so only notes and people that changed are written.
 // ---------------------------------------------------------------------------
 
-const K_PEOPLE = 'pj:people';
-const K_SETTINGS = 'pj:settings';
-const K_CHUNK_COUNT = 'pj:entries:count';
-const chunkKey = (i: number) => `pj:entries:${i}`;
-const CHUNK_SIZE = 200;
-
-let lastChunks: string[] = [];
-
-async function writeEntries(entries: Entry[]): Promise<void> {
-  const chunks: string[] = [];
-  for (let i = 0; i < entries.length; i += CHUNK_SIZE) {
-    chunks.push(JSON.stringify(entries.slice(i, i + CHUNK_SIZE)));
+/** What changed between two lists of things with ids (compared by reference). */
+function diffById<T extends { id: string }>(prev: T[], next: T[]): { upserts: T[]; deletes: string[] } {
+  const before = new Map(prev.map((x) => [x.id, x]));
+  const upserts: T[] = [];
+  for (const x of next) {
+    if (before.get(x.id) !== x) upserts.push(x);
+    before.delete(x.id);
   }
-  const sets: [string, string][] = [];
-  chunks.forEach((c, i) => {
-    if (lastChunks[i] !== c) sets.push([chunkKey(i), c]);
-  });
-  if (chunks.length !== lastChunks.length) sets.push([K_CHUNK_COUNT, String(chunks.length)]);
-  const removes: string[] = [];
-  for (let i = chunks.length; i < lastChunks.length; i++) removes.push(chunkKey(i));
-  if (sets.length) await AsyncStorage.multiSet(sets);
-  if (removes.length) await AsyncStorage.multiRemove(removes);
-  lastChunks = chunks;
+  return { upserts, deletes: [...before.keys()] };
 }
 
-async function readEntries(): Promise<Entry[]> {
-  const count = Number((await AsyncStorage.getItem(K_CHUNK_COUNT)) ?? '0') || 0;
-  if (!count) {
-    lastChunks = [];
-    return [];
+/** Stored settings merged over the defaults, including settings saved by older versions. */
+function readSettings(raw: string | null): Settings {
+  let saved: Partial<Settings> & { explicitInNormalJar?: boolean; lockFacts?: boolean } = {};
+  try {
+    saved = raw ? JSON.parse(raw) : {};
+  } catch {
+    saved = {};
   }
-  const pairs = await AsyncStorage.multiGet(Array.from({ length: count }, (_, i) => chunkKey(i)));
-  const out: Entry[] = [];
-  const chunks: string[] = [];
-  for (const [, value] of pairs) {
-    if (!value) continue;
-    chunks.push(value);
-    for (const raw of JSON.parse(value) as unknown[]) {
-      const entry = normalizeEntry(raw, uid);
-      if (entry) out.push(entry);
-    }
-  }
-  // Only trust the cache when every chunk was present; otherwise rewrite all.
-  // (Notes upgraded from an older shape are written back on the next save.)
-  lastChunks = chunks.length === count ? chunks : [];
-  return out;
+  // 1.2 called "explicit in all jars" explicitInNormalJar; 1.3 dropped lockFacts.
+  const { explicitInNormalJar, lockFacts: _dropped, ...rest } = saved;
+  const s: Settings = {
+    ...DEFAULT_SETTINGS,
+    ...rest,
+    lids: { ...DEFAULT_SETTINGS.lids, ...(rest.lids ?? {}) },
+    jarScale: { ...DEFAULT_SETTINGS.jarScale, ...(rest.jarScale ?? {}) },
+  };
+  if (rest.explicitInAllJars === undefined && typeof explicitInNormalJar === 'boolean') s.explicitInAllJars = explicitInNormalJar;
+  if (!Array.isArray(s.jarHidden)) s.jarHidden = [];
+  return s;
 }
 
 // ---------------------------------------------------------------------------
@@ -182,7 +166,14 @@ export function byNewest(a: Entry, b: Entry): number {
 // Store
 // ---------------------------------------------------------------------------
 
-interface StoreValue {
+/**
+ * The store is split into four contexts so a change only re-renders the screens
+ * that use it: changing a setting does not touch Search, Stats or People, and
+ * adding a note does not touch Settings. Prefer the narrow hooks below;
+ * `useStore()` (everything) is for places that really need it all.
+ */
+
+export interface DataValue {
   loaded: boolean;
   people: Person[];
   peopleById: Record<string, Person>;
@@ -191,10 +182,14 @@ interface StoreValue {
   /** Entries the user may currently see (locked ones removed while locked). */
   entries: Entry[];
   hiddenCount: number;
-  settings: Settings;
+}
+
+export interface LockValue {
   hasPasscode: boolean;
   unlocked: boolean;
+}
 
+export interface ActionsValue {
   addPerson: (name: string) => Person;
   renamePerson: (id: string, name: string) => boolean;
   setPersonColor: (id: string, color: string) => void;
@@ -219,12 +214,30 @@ interface StoreValue {
   eraseAll: () => void;
 }
 
-const StoreContext = createContext<StoreValue | null>(null);
+type StoreValue = DataValue & LockValue & ActionsValue & { settings: Settings };
 
-export function useStore(): StoreValue {
-  const v = useContext(StoreContext);
-  if (!v) throw new Error('useStore must be used inside <StoreProvider>');
+const DataContext = createContext<DataValue | null>(null);
+const SettingsContext = createContext<Settings | null>(null);
+const LockContext = createContext<LockValue | null>(null);
+const ActionsContext = createContext<ActionsValue | null>(null);
+
+function need<T>(v: T | null): T {
+  if (v == null) throw new Error('People Jars store used outside <StoreProvider>');
   return v;
+}
+
+/** Notes and people. Re-renders when they change (or the lock changes what is visible). */
+export const useData = () => need(useContext(DataContext));
+/** Settings only. */
+export const useSettings = () => need(useContext(SettingsContext));
+/** Whether a passcode is set and whether it has been entered. */
+export const useLock = () => need(useContext(LockContext));
+/** Every action. Never changes, so it never causes a re-render on its own. */
+export const useActions = () => need(useContext(ActionsContext));
+
+/** Everything at once. Re-renders on any change; use the narrow hooks where you can. */
+export function useStore(): StoreValue {
+  return { ...useData(), ...useLock(), ...useActions(), settings: useSettings() };
 }
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
@@ -250,18 +263,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const setPeople = useCallback(
     (next: Person[]) => {
+      const { upserts, deletes } = diffById(peopleRef.current, next);
       peopleRef.current = next;
       setPeopleState(next);
-      enqueue(() => AsyncStorage.setItem(K_PEOPLE, JSON.stringify(next)));
+      enqueue(() => savePeople(next, upserts, deletes));
     },
     [enqueue],
   );
 
   const setEntries = useCallback(
     (next: Entry[]) => {
+      const { upserts, deletes } = diffById(entriesRef.current, next);
       entriesRef.current = next;
       setEntriesState(next);
-      enqueue(() => writeEntries(entriesRef.current));
+      enqueue(() => saveEntries(next, upserts, deletes));
     },
     [enqueue],
   );
@@ -270,7 +285,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     (next: Settings) => {
       settingsRef.current = next;
       setSettingsState(next);
-      enqueue(() => AsyncStorage.setItem(K_SETTINGS, JSON.stringify(next)));
+      const json = JSON.stringify(next);
+      enqueue(() => saveSettings(json));
     },
     [enqueue],
   );
@@ -279,16 +295,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     let cancelled = false;
     (async () => {
       try {
-        const [p, s, e] = await Promise.all([
-          AsyncStorage.getItem(K_PEOPLE),
-          AsyncStorage.getItem(K_SETTINGS),
-          readEntries(),
-        ]);
+        const stored = await loadAll();
         if (cancelled) return;
-        peopleRef.current = p ? (JSON.parse(p) as Person[]) : [];
-        const loadedSettings = { ...DEFAULT_SETTINGS, ...(s ? (JSON.parse(s) as Partial<Settings>) : {}) };
-        if (!Array.isArray(loadedSettings.jarHidden)) loadedSettings.jarHidden = [];
-        settingsRef.current = loadedSettings;
+        const e: Entry[] = [];
+        for (const raw of stored.entries) {
+          const entry = normalizeEntry(raw, uid);
+          if (entry) e.push(entry);
+        }
+        peopleRef.current = stored.people;
+        settingsRef.current = readSettings(stored.settingsRaw);
         entriesRef.current = e;
         setPeopleState(peopleRef.current);
         setSettingsState(settingsRef.current);
@@ -541,9 +556,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const showLocked = !hasPasscode || unlocked;
 
   const entries = useMemo(
-    () => (showLocked ? allEntries : allEntries.filter((e) => !isLockable(e, settings))),
-    [allEntries, showLocked, settings],
+    () => (showLocked ? allEntries : allEntries.filter((e) => !isLockable(e))),
+    [allEntries, showLocked],
   );
+
+  // 300 notes unlocks jar sizes, once and for good.
+  useEffect(() => {
+    if (loaded && !settingsRef.current.jarSizesUnlocked && allEntries.length >= UNLOCK_AT) {
+      setSettings({ ...settingsRef.current, jarSizesUnlocked: true });
+    }
+  }, [loaded, allEntries.length, setSettings]);
   const hiddenCount = allEntries.length - entries.length;
 
   const peopleById = useMemo(() => {
@@ -552,36 +574,64 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return map;
   }, [people]);
 
-  const value: StoreValue = {
-    loaded,
-    people,
-    peopleById,
-    allEntries,
-    entries,
-    hiddenCount,
-    settings,
-    hasPasscode,
-    unlocked,
-    addPerson,
-    renamePerson,
-    setPersonColor,
-    deletePerson,
-    mergePeople,
-    addEntry,
-    addEntries,
-    updateEntry,
-    deleteEntry,
-    toggleStar,
-    setPasscode,
-    checkPasscode,
-    removePasscode,
-    unlock,
-    lock,
-    updateSettings,
-    exportBackup,
-    restoreBackup,
-    eraseAll,
-  };
+  const data = useMemo<DataValue>(
+    () => ({ loaded, people, peopleById, allEntries, entries, hiddenCount }),
+    [loaded, people, peopleById, allEntries, entries, hiddenCount],
+  );
+  const lockValue = useMemo<LockValue>(() => ({ hasPasscode, unlocked }), [hasPasscode, unlocked]);
+  // Every action is a stable callback, so this object is made once.
+  const actions = useMemo<ActionsValue>(
+    () => ({
+      addPerson,
+      renamePerson,
+      setPersonColor,
+      deletePerson,
+      mergePeople,
+      addEntry,
+      addEntries,
+      updateEntry,
+      deleteEntry,
+      toggleStar,
+      setPasscode,
+      checkPasscode,
+      removePasscode,
+      unlock,
+      lock,
+      updateSettings,
+      exportBackup,
+      restoreBackup,
+      eraseAll,
+    }),
+    [
+      addPerson,
+      renamePerson,
+      setPersonColor,
+      deletePerson,
+      mergePeople,
+      addEntry,
+      addEntries,
+      updateEntry,
+      deleteEntry,
+      toggleStar,
+      setPasscode,
+      checkPasscode,
+      removePasscode,
+      unlock,
+      lock,
+      updateSettings,
+      exportBackup,
+      restoreBackup,
+      eraseAll,
+    ],
+  );
 
-  return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
+  return (
+    <ActionsContext.Provider value={actions}>
+      <LockContext.Provider value={lockValue}>
+        <SettingsContext.Provider value={settings}>
+          <DataContext.Provider value={data}>{children}</DataContext.Provider>
+        </SettingsContext.Provider>
+      </LockContext.Provider>
+    </ActionsContext.Provider>
+  );
 }

@@ -6,13 +6,14 @@ import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-na
 import { Avatar, Button, EmptyState } from '@/components/ui';
 import { notify } from '@/lib/confirm';
 import { formatDate } from '@/lib/dates';
-import { useStore } from '@/lib/store';
+import { useActions, useData } from '@/lib/store';
 import { colors, radius, space } from '@/lib/theme';
 
 type Sort = 'most' | 'name' | 'recent';
 
 export default function PeopleScreen() {
-  const { people, entries, addPerson } = useStore();
+  const { people, entries } = useData();
+  const { addPerson } = useActions();
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<Sort>('most');
 

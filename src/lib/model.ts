@@ -1,4 +1,4 @@
-import type { Entry, EntryType, QuoteKind, QuoteLine, RelatedRef, Settings } from './types';
+import type { Entry, EntryType, QuoteKind, QuoteLine, RelatedRef } from './types';
 
 export const TYPE_LABEL: Record<EntryType, string> = { quote: 'Quote', joke: 'Joke', fact: 'Fact' };
 
@@ -110,7 +110,7 @@ export function hiddenFromJar(e: Entry, hidden: string[]): boolean {
   return directPeople(e).some((id) => hidden.includes(id));
 }
 
-/** Hidden while the passcode lock is on. */
-export function isLockable(e: Entry, settings: Settings): boolean {
-  return e.explicit || (e.type === 'fact' && settings.lockFacts);
+/** Hidden while the passcode lock is on: anything marked [E]. */
+export function isLockable(e: Entry): boolean {
+  return e.explicit;
 }

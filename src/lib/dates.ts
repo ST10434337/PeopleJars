@@ -106,3 +106,19 @@ export function withTime(dayMs: number, hours: number, minutes: number): number 
   d.setHours(hours, minutes, 0, 0);
   return d.getTime();
 }
+
+/**
+ * How far in the future a picked date is, e.g. "later today", "tomorrow", "in 3 days", "in 2 months".
+ * null when it is not in the future. Day-only dates count from the start of today.
+ */
+export function futureLabel(ms: number, hasTime: boolean, now: number = Date.now()): string | null {
+  if (hasTime ? ms <= now : startOfDay(ms) <= startOfDay(now)) return null;
+  const days = Math.round((startOfDay(ms) - startOfDay(now)) / 86400000);
+  if (days <= 0) return 'later today';
+  if (days === 1) return 'tomorrow';
+  if (days < 45) return `in ${days} days`;
+  const months = Math.round(days / 30.4);
+  if (months < 12) return `in ${months} months`;
+  const years = Math.round(days / 365);
+  return years === 1 ? 'about a year from now' : `about ${years} years from now`;
+}

@@ -1,0 +1,84 @@
+import { router } from 'expo-router';
+import React, { useMemo } from 'react';
+import { ScrollView, Text } from 'react-native';
+
+import { Row, ui, useGuard } from '@/components/SettingsKit';
+import { Card } from '@/components/ui';
+import { confirm } from '@/lib/confirm';
+import { storageKind } from '@/lib/db';
+import { countTypes } from '@/lib/query';
+import { useActions, useData, useLock, useSettings } from '@/lib/store';
+
+/** The settings menu: one row per area, each opening its own page. */
+export default function SettingsHome() {
+  const { allEntries, people } = useData();
+  const settings = useSettings();
+  const { hasPasscode, unlocked } = useLock();
+  const { eraseAll } = useActions();
+  const { guarded, modal } = useGuard();
+  const types = useMemo(() => countTypes(allEntries), [allEntries]);
+
+  const extraJars = [settings.jokesJar && 'jokes', settings.factsJar && 'facts'].filter(Boolean).join(' and ');
+  const hidden = settings.jarHidden.length;
+
+  return (
+    <ScrollView contentContainerStyle={ui.content}>
+      <Card style={ui.card}>
+        <Row
+          icon="lock-closed-outline"
+          label="Passcode lock"
+          hint={hasPasscode ? (unlocked ? 'On · unlocked right now' : 'On · locked') : 'Off · [E] notes are visible'}
+          onPress={() => router.push('/settings/passcode')}
+        />
+        <Row
+          icon="flask-outline"
+          label="Jars"
+          hint={`What goes in${extraJars ? `, ${extraJars} jars` : ''}, colours and lids${settings.jarSizesUnlocked ? ', jar sizes' : ''}`}
+          onPress={() => router.push('/settings/jars')}
+        />
+        <Row
+          icon="eye-off-outline"
+          label="Hidden from the jars"
+          hint={hidden === 0 ? 'Nobody is hidden' : hidden === 1 ? '1 person is hidden' : `${hidden} people are hidden`}
+          onPress={() => router.push('/settings/hidden')}
+          last
+        />
+      </Card>
+
+      <Card style={[ui.card, ui.section]}>
+        <Row
+          icon="download-outline"
+          label="Export and backup"
+          hint="CSV for spreadsheets, backup file to restore"
+          onPress={() => router.push('/settings/backup')}
+        />
+        <Row icon="logo-whatsapp" label="Import" hint="From WhatsApp or a notepad" onPress={() => router.push('/import')} last />
+      </Card>
+
+      <Card style={[ui.card, ui.section]}>
+        <Row
+          icon="trash-outline"
+          label="Erase everything"
+          danger
+          last
+          onPress={() =>
+            guarded(() =>
+              confirm(
+                'Erase everything?',
+                `This deletes all ${allEntries.length} notes and ${people.length} people from this phone. It cannot be undone.`,
+                'Erase',
+                eraseAll,
+              ),
+            )
+          }
+        />
+      </Card>
+
+      <Text style={ui.about}>
+        People Jars · {types.quotes} quotes · {types.jokes} jokes · {types.facts} facts · {people.length} people{'\n'}
+        Saved on this device ({storageKind}). Nothing leaves it unless you export it.
+      </Text>
+      {modal}
+    </ScrollView>
+  );
+}

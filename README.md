@@ -44,25 +44,35 @@ The app icon is drawn by `scripts/make-icons.js`; run `npm run icons` after edit
 
 | Tab | What it does |
 | --- | --- |
-| **Jar** | The jar of notes. Shake the phone (or tap the jar) for a random note. Notes marked `[E]` live in a second **explicit jar** (purple, skull label): swipe across or tap the arrows to reach it, only while unlocked (or when no passcode is set). |
-| **Log** | Add a **quote**, **joke** or **fact** (see below). Date is "just now", a picked date/time, or none. Flags: `[E]` explicit, favourite. Optional "Related to" people. |
+| **Jar** | Shake the phone (or tap the jar) for a random note. Swipe or use the arrows between jars: the normal jar, an optional **jokes jar** and **facts jar**, and the **explicit jar** (a corked potion with a skull and crossbones, only while unlocked or when no passcode is set). |
+| **Log** | Add a **quote**, **joke** or **fact** (see below). Date is "just now", a picked date/time, or none; a date in the future gets a heads-up but is allowed. Lines can be moved up and down. Flags: `[E]` explicit, favourite. Optional "Related to" people. |
 | **Search** | Free-text search plus filters: people, day of the week, date range, exact/paraphrase, favourites, `[E]`. Shows how many quotes matched and who said them. |
 | **Stats** | Quotes per month, who said the most, day of week, time of day, exact vs paraphrase. Scope to all time, a year, or a month (tap a bar). |
 | **People** | Everyone you have quoted. Tap for a profile with all their quotes; tap a day on their weekday chart to list only what they said on that day. Rename, recolour, merge two people, or delete. |
 
-**Settings** (cog, top right): passcode, jar options, CSV export, backup, import, erase.
+**Settings** (cog, top right) is a short menu; each row opens its own page: Passcode lock, Jars, Hidden from the jars, Export and backup, Import, and Erase everything.
 
-### Jar options (Settings → Jar)
+### The jars (Settings → Jars)
 
-- **Hidden from the jar:** people whose notes never come out of either jar (anything they said, told, or that is about them; being only "related" does not count). They still show in Search, Stats and profiles. With a passcode set, changing the list needs the passcode, and while locked Settings shows only how many people are hidden.
+| Jar | Holds | Full at | Look |
+| --- | --- | --- | --- |
+| The jar | Quotes, plus jokes and facts if switched on | 200 | Paper notes; lid plain, grooved or screw |
+| Jokes jar (optional) | Only jokes | 100 | Notes plus a face on the label that goes through 16 moods, from a frown at 0 to sideways laughing at 100 |
+| Facts jar (optional) | Only facts | 75 | Notes plus a light bulb that brightens and throws rays as it fills |
+| Explicit jar | Every `[E]` note (jokes and facts too if switched on) | 100 | Potion with liquid that rises; colour purple, green, blue, red or gold |
+
+- **Show jokes / Show facts in the jars:** whether they can come out of the normal jar and the explicit jar. The jokes and facts jars always hold their own kind.
+- **Explicit notes in all jars too:** off by default, so `[E]` notes only come out of the explicit jar. On: each jar can also give out `[E]` notes of its own kind.
+- **Full jars:** once a jar reaches its "full at" number, every shake pops its lid (or cork) and sends a few notes flying; the drawn note pops up as the lid lands.
+- **Jar sizes (unlocks at 300 notes):** a one-time message announces it. Each jar can then be made ×1.5 up to ×50 bigger (never past 10,000), which also slows the jokes face and the facts bulb. The potion bottle shape (shouldered bottle, round flask, labelled potion) is chosen here too. Once unlocked it stays unlocked.
+- **Hidden from the jars:** people whose notes never come out of any jar (anything they said, told, or that is about them; being only "related" does not count). They still show in Search, Stats and profiles. With a passcode set, changing the list needs the passcode, and while locked Settings shows only how many people are hidden.
 - **Show the date / Show the time:** what the drawn note shows. Hiding the date hides the time too.
-- **Explicit notes in the normal jar too:** off by default, so `[E]` notes only come out of the explicit jar.
 
 ### Quotes, jokes and facts
 
 - **Quote:** lines said by real people, each "exact" or 'paraphrased', with optional context and an optional note per line (e.g. "while holding a spoon").
 - **Joke:** told by one person. The lines are said by *characters* typed inside the joke ("Her", "the bartender") or are narration; characters never become People. The last line is the punchline unless you mark an earlier line "Punchline starts here", or switch on **No punchline**. The punchline stays hidden everywhere until tapped. Word for word or paraphrased is set once per joke.
-- **Fact:** something about one person. Shows on their profile, in search and in the jar, but not in Stats.
+- **Fact:** something about one person. Shows on their profile and in search (and in the jars if switched on), but not in Stats.
 - **Related to:** any note can list related people; it then also shows on their profiles.
 
 Editing a note lets you change its type. Turning a quote into a joke turns each line's person into a character of the same name, so placeholder people made for old jokes can then be deleted from the People tab.
@@ -71,11 +81,11 @@ Notes saved by version 1.0 are read as quotes, so updating keeps everything.
 
 ### Locking (passcode)
 
-Mark a note `[E]` and, once a passcode is set in Settings, it is hidden everywhere (lists, stats, the jar) until the passcode is entered. **Lock all facts** in Settings hides every fact the same way. Everything locks again when the app goes to the background. There is no "forgot passcode" recovery.
+Mark a note `[E]` and, once a passcode is set in Settings, it is hidden everywhere (lists, stats, the jar) until the passcode is entered. This works the same for quotes, jokes and facts. Everything locks again when the app goes to the background. There is no "forgot passcode" recovery.
 
 ### Updating the app
 
-Install a new APK over the old one; don't uninstall first (uninstalling deletes the data). Builds from this project share an app ID and signing key, so Android treats each one as an update and keeps your notes. Take a backup first anyway (Settings → Save backup to a folder).
+Install a new APK over the old one; don't uninstall first (uninstalling deletes the data). Builds from this project share an app ID and signing key, so Android treats each one as an update and keeps your notes. Take a backup first anyway (Settings → Export and backup → Save backup to a folder).
 
 ### Importing
 
@@ -86,9 +96,15 @@ Log → "Import from WhatsApp or a notepad". Paste text, check the preview, fix 
 - Plain notes with no timestamps are split on blank lines (or one per line). A line that is only a date applies to the notes below it.
 - Names that do not exist yet are created. Notes already in the jar are detected and unticked.
 
+### Where notes are stored
+
+On the phone, everything lives in a SQLite database inside the app (one row per note and per person), so saving a change writes only that row, however big the jar gets. Version 1.4 copies the older key-value storage into it the first time it runs, in one go that only counts if every note made it across; the old copy is left in place as a fallback. If the database ever cannot be opened, the app keeps using the old storage. The web preview uses the browser's local storage.
+
+While the app runs, all notes are held in memory, so searching, stats and the jars never wait on storage. Tested in the preview with 10,000 quotes, 10,000 jokes, 10,000 facts and 10,000 people: settings changes take well under a tenth of a second and each tab opens in about a tenth of a second.
+
 ### Export and backup
 
-Data is stored only on the device, so uninstalling the app (or clearing Expo Go's data) deletes it. Settings has two ways to get it out:
+Data is stored only on the device, so uninstalling the app (or clearing Expo Go's data) deletes it. Settings → Export and backup has two ways to get it out:
 
 - **CSV (for spreadsheets):** "Share quotes as CSV" opens the share sheet (Drive, email, Files…); on Android "Save CSV to a folder" writes it straight to a folder you pick. One row per quote with columns `Date, Time, Day, Person, Type, Quote, Context, Explicit, Favourite, Note ID, Line, Added`. Lines from the same note share a Note ID. 
 - **Backup file (for restoring):** "Share backup file" / "Save backup to a folder" writes a `.json` file holding everything. "Restore from a backup file" merges it back in, keeping what is already there. The CSV cannot be restored; use the backup file for that.
@@ -99,11 +115,12 @@ If a passcode is set, exporting asks for it first, because the files include exp
 
 ```
 src/app/            screens (Expo Router): (tabs)/ index, log, search, stats, people
-                    entry/[id], person/[id], import, settings
-src/components/     EntryEditor, EntryCard, PersonPicker, DatePickerModal,
-                    PasscodeModal, Jar, charts, ui
-src/lib/            store.tsx (state + storage), parseImport.ts, query.ts,
-                    dates.ts, types.ts, theme.ts
+                    entry/[id], person/[id], import, settings/ index, passcode, jars, hidden, backup
+src/components/     EntryEditor, EntryCard, PersonPicker, DatePickerModal, Jar, JarArt (potion, faces, bulb),
+                    SettingsKit (settings rows, passcode guard), PasscodeModal, FutureTag, charts, ui
+src/lib/            store.tsx (state, split into data / settings / lock / actions contexts),
+                    db.ts (SQLite) + db.web.ts + legacyStorage.ts, jars.ts (what goes in each jar),
+                    parseImport.ts, query.ts, dates.ts, types.ts, theme.ts
 ```
 
 Checks: `npx tsc --noEmit` and `npx expo-doctor`.

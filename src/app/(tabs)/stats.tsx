@@ -8,7 +8,7 @@ import { Card, EmptyState, SectionTitle, Segmented } from '@/components/ui';
 import { formatDate, MONTHS, MONTHS_LONG, WEEK_ORDER, WEEKDAYS, WEEKDAYS_LONG } from '@/lib/dates';
 import { credits } from '@/lib/model';
 import { busiestDay, countByHour, countByMonth, countByPerson, countByWeekday, countSaid, inRange, yearsOf } from '@/lib/query';
-import { useStore } from '@/lib/store';
+import { useData } from '@/lib/store';
 import { colors, radius, space } from '@/lib/theme';
 
 type Scope = 'all' | 'year' | 'month';
@@ -22,7 +22,7 @@ const UNIT: Record<What, [string, string]> = {
 };
 
 export default function StatsScreen() {
-  const { entries, peopleById, hiddenCount } = useStore();
+  const { entries, peopleById, hiddenCount } = useData();
   const today = new Date();
   const [year, setYear] = useState(today.getFullYear());
   const [month, setMonth] = useState(today.getMonth());

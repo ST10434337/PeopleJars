@@ -76,29 +76,59 @@ export interface EntryDraft {
   starred: boolean;
 }
 
+/** The jars on the Jar tab. */
+export type JarKind = 'normal' | 'jokes' | 'facts' | 'explicit';
+/** Jars that are glass with a screw lid (the explicit one is a corked potion). */
+export type GlassJarKind = Exclude<JarKind, 'explicit'>;
+export type LidStyle = 'plain' | 'grooved' | 'screw';
+export type PotionColor = 'purple' | 'green' | 'blue' | 'red' | 'gold';
+export type PotionShape = 'flask' | 'bottle' | 'labelled';
+
 export interface Settings {
   passcodeHash: string | null;
   passcodeSalt: string | null;
   /** How to read ambiguous imported dates: 16/11 (true) or 11/16 (false). */
   dayFirst: boolean;
-  /** With a passcode set, hide every fact (not just [E] ones) until unlocked. */
-  lockFacts: boolean;
-  /** People whose notes never come out of either jar. */
+  /** People whose notes never come out of any jar. */
   jarHidden: string[];
   /** Show when a drawn note was said. Off also hides the time. */
   jarShowDate: boolean;
   jarShowTime: boolean;
-  /** While unlocked, [E] notes can also come out of the normal jar (they always go in the explicit jar). */
-  explicitInNormalJar: boolean;
+  /** Jokes / facts can come out of the normal jar and the explicit jar. */
+  jarShowJokes: boolean;
+  jarShowFacts: boolean;
+  /** Extra jars holding only jokes / only facts. */
+  jokesJar: boolean;
+  factsJar: boolean;
+  /** While unlocked, [E] notes can also come out of every other jar (they always go in the explicit jar). */
+  explicitInAllJars: boolean;
+  potionColor: PotionColor;
+  potionShape: PotionShape;
+  lids: Record<GlassJarKind, LidStyle>;
+  /** Reached 300 notes: jar sizes and potion shapes can be changed. Never goes back. */
+  jarSizesUnlocked: boolean;
+  /** The 300-notes message has been seen. */
+  jarSizesSeen: boolean;
+  /** How much bigger than normal each jar is (1 = default). */
+  jarScale: Record<JarKind, number>;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   passcodeHash: null,
   passcodeSalt: null,
   dayFirst: true,
-  lockFacts: false,
   jarHidden: [],
   jarShowDate: true,
   jarShowTime: true,
-  explicitInNormalJar: false,
+  jarShowJokes: true,
+  jarShowFacts: false,
+  jokesJar: false,
+  factsJar: false,
+  explicitInAllJars: false,
+  potionColor: 'purple',
+  potionShape: 'bottle',
+  lids: { normal: 'plain', jokes: 'screw', facts: 'screw' },
+  jarSizesUnlocked: false,
+  jarSizesSeen: false,
+  jarScale: { normal: 1, jokes: 1, facts: 1, explicit: 1 },
 };

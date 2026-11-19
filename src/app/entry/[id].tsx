@@ -6,11 +6,12 @@ import { EntryEditor } from '@/components/EntryEditor';
 import { EmptyState } from '@/components/ui';
 import { confirm } from '@/lib/confirm';
 import { goBack } from '@/lib/nav';
-import { entryToDraft, useStore } from '@/lib/store';
+import { entryToDraft, useActions, useData } from '@/lib/store';
 
 export default function EditEntryScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { entries, updateEntry, deleteEntry } = useStore();
+  const { entries } = useData();
+  const { updateEntry, deleteEntry } = useActions();
   const headerHeight = useHeaderHeight();
   // Looked up in the visible list, so a locked explicit note cannot be opened by id.
   const entry = entries.find((e) => e.id === id);

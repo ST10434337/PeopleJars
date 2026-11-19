@@ -12,7 +12,7 @@ import { formatDate, WEEK_ORDER, WEEKDAYS, WEEKDAYS_LONG } from '@/lib/dates';
 import { involvement } from '@/lib/model';
 import { goBack } from '@/lib/nav';
 import { countByWeekday } from '@/lib/query';
-import { byNewest, useStore } from '@/lib/store';
+import { byNewest, useActions, useData } from '@/lib/store';
 import { colors, personColors, radius, space } from '@/lib/theme';
 import { Entry } from '@/lib/types';
 
@@ -20,7 +20,8 @@ type Show = 'all' | 'quote' | 'joke' | 'fact' | 'related';
 
 export default function PersonScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { peopleById, entries, renamePerson, setPersonColor, deletePerson, mergePeople } = useStore();
+  const { peopleById, entries } = useData();
+  const { renamePerson, setPersonColor, deletePerson, mergePeople } = useActions();
   const person = id ? peopleById[id] : undefined;
 
   const [editing, setEditing] = useState(false);

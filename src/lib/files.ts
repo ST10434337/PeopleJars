@@ -1,4 +1,6 @@
-import { Directory, File, Paths } from 'expo-file-system';
+import * as DocumentPicker from 'expo-document-picker';
+import { File, Paths } from 'expo-file-system';
+import { readAsStringAsync, StorageAccessFramework, writeAsStringAsync } from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { Platform } from 'react-native';
 
@@ -21,22 +23,24 @@ export async function shareTextFile(name: string, mimeType: string, content: str
   });
 }
 
-/** Asks for a folder and writes the file into it. Resolves false if the user backs out. */
+/**
+ * Asks for a folder (Android's storage access dialog) and writes the file into it.
+ * Resolves false if the user backs out. Uses the long-standing storage access API,
+ * which works in the installed app and in Expo Go alike.
+ */
 export async function saveTextFileToFolder(name: string, mimeType: string, content: string): Promise<boolean> {
-  let folder: Directory;
-  try {
-    folder = await Directory.pickDirectoryAsync();
-  } catch {
-    return false; // picker dismissed
-  }
-  const file = folder.createFile(name, mimeType);
-  await file.write(content);
+  const permission = await StorageAccessFramework.requestDirectoryPermissionsAsync();
+  if (!permission.granted) return false;
+  // Android adds the extension from the file type, so pass the name without it.
+  const base = name.replace(/\.[^.]+$/, '');
+  const uri = await StorageAccessFramework.createFileAsync(permission.directoryUri, base, mimeType);
+  await writeAsStringAsync(uri, content);
   return true;
 }
 
-/** Opens the file picker and returns the chosen file's text, or null if nothing was chosen. */
+/** Opens the system file picker and returns the chosen file's text, or null if nothing was chosen. */
 export async function pickTextFile(mimeTypes: string[]): Promise<string | null> {
-  const picked = await File.pickFileAsync({ mimeTypes });
-  if (picked.canceled) return null;
-  return picked.result.text();
+  const picked = await DocumentPicker.getDocumentAsync({ type: mimeTypes, copyToCacheDirectory: true, multiple: false });
+  if (picked.canceled || !picked.assets?.length) return null;
+  return readAsStringAsync(picked.assets[0].uri);
 }

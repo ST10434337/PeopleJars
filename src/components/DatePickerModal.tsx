@@ -5,6 +5,7 @@ import { Modal, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'rea
 import { daysInMonth, formatHM, MONTHS_LONG, parseTime, sameDay, startOfDay, WEEKDAYS_2, withTime } from '@/lib/dates';
 import { colors, radius, space } from '@/lib/theme';
 
+import { FutureTag } from './FutureTag';
 import { Button } from './ui';
 
 /** The month as rows of 7 days, Sunday first. null = blank cell before the 1st or after the last day. */
@@ -89,6 +90,11 @@ export function DatePickerModal({
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close date picker" />
         <View style={styles.sheet}>
           <Text style={styles.title}>{title}</Text>
+          <FutureTag
+            ms={allowTime && useTime && parsed ? withTime(day, parsed[0], parsed[1]) : day}
+            hasTime={allowTime && useTime && !!parsed}
+            style={{ marginBottom: space.md }}
+          />
 
           {/* Time first, so the keyboard never covers what is being typed. */}
           {allowTime ? (

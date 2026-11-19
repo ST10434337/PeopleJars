@@ -2,7 +2,7 @@
   "expo": {
     "name": "People Jars",
     "slug": "people-jars",
-    "version": "1.2.0",
+    "version": "1.4.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -19,7 +19,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.peoplejars.app",
-      "versionCode": 4,
+      "versionCode": 11,
       "blockedPermissions": [
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
@@ -44,7 +44,8 @@
           "backgroundColor": "#FBF6EC"
         }
       ],
-      "expo-sharing"
+      "expo-sharing",
+      "expo-sqlite"
     ],
     "scheme": "peoplejars",
     "extra": {

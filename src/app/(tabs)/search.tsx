@@ -10,7 +10,7 @@ import { PersonPicker } from '@/components/PersonPicker';
 import { Chip, EmptyState, SectionTitle, Segmented } from '@/components/ui';
 import { endOfDay, formatDate, startOfDay, startOfMonth, startOfYear, WEEK_ORDER, WEEKDAYS } from '@/lib/dates';
 import { activeFilterCount, countByPerson, EMPTY_FILTERS, Filters, search } from '@/lib/query';
-import { useStore } from '@/lib/store';
+import { useData } from '@/lib/store';
 import { colors, radius, space } from '@/lib/theme';
 import { EntryType } from '@/lib/types';
 
@@ -23,7 +23,7 @@ const TYPE_CHIPS: { value: EntryType; label: string }[] = [
 ];
 
 export default function SearchScreen() {
-  const { entries, peopleById, hiddenCount } = useStore();
+  const { entries, peopleById, hiddenCount } = useData();
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
   const [preset, setPreset] = useState<Preset>('any');
   const [open, setOpen] = useState(false);

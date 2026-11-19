@@ -5,7 +5,7 @@ import { Pressable, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-n
 
 import { formatWhen } from '@/lib/dates';
 import { punchlineIndex } from '@/lib/model';
-import { useStore } from '@/lib/store';
+import { useActions, useData } from '@/lib/store';
 import { colors, radius, space } from '@/lib/theme';
 import { Entry, Person, QuoteLine } from '@/lib/types';
 
@@ -192,7 +192,8 @@ export function EntryCard({
   onPress?: () => void;
   style?: StyleProp<ViewStyle>;
 }) {
-  const { peopleById, toggleStar } = useStore();
+  const { peopleById } = useData();
+  const { toggleStar } = useActions();
   const [revealed, setRevealed] = useState(false);
   const open = onPress ?? (() => router.push(`/entry/${entry.id}`));
   const resolve = (id: string | null) => (id ? peopleById[id] : undefined);

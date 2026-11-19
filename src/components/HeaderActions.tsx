@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import React, { useState } from 'react';
 import { View } from 'react-native';
 
-import { useStore } from '@/lib/store';
+import { useActions, useLock } from '@/lib/store';
 import { colors } from '@/lib/theme';
 
 import { PasscodeModal } from './PasscodeModal';
@@ -10,7 +10,8 @@ import { IconButton } from './ui';
 
 /** Lock toggle (only once a passcode exists) and the settings cog. */
 export function HeaderActions() {
-  const { hasPasscode, unlocked, lock } = useStore();
+  const { hasPasscode, unlocked } = useLock();
+  const { lock } = useActions();
   const [asking, setAsking] = useState(false);
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginRight: 10 }}>

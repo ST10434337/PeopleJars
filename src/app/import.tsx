@@ -24,7 +24,7 @@ import { goBack } from '@/lib/nav';
 import { formatWhen } from '@/lib/dates';
 import { parseImport } from '@/lib/parseImport';
 import { mapPeople } from '@/lib/model';
-import { draftToEntry, newDraft, uid, useStore } from '@/lib/store';
+import { draftToEntry, newDraft, uid, useActions, useData, useSettings } from '@/lib/store';
 import { colors, personColors, radius, space } from '@/lib/theme';
 import { Entry, EntryDraft, Person } from '@/lib/types';
 
@@ -43,7 +43,9 @@ Sam: 'something about not trusting ducks'
 Dave: "Ducks know what they did"`;
 
 export default function ImportScreen() {
-  const { people, peopleById, allEntries, settings, updateSettings, addEntries } = useStore();
+  const { people, peopleById, allEntries } = useData();
+  const settings = useSettings();
+  const { updateSettings, addEntries } = useActions();
   const insets = useSafeAreaInsets();
 
   const [text, setText] = useState('');
