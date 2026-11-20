@@ -3,16 +3,18 @@ import { router } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { Avatar, Button, EmptyState } from '@/components/ui';
+import { Avatar, Button, EmptyState, MeTag } from '@/components/ui';
 import { notify } from '@/lib/confirm';
 import { formatDate } from '@/lib/dates';
-import { useActions, useData } from '@/lib/store';
+import { pinMe } from '@/lib/me';
+import { useActions, useData, useMe } from '@/lib/store';
 import { colors, radius, space } from '@/lib/theme';
 
 type Sort = 'most' | 'name' | 'recent';
 
 export default function PeopleScreen() {
   const { people, entries } = useData();
+  const { meId, showMeAsMe } = useMe();
   const { addPerson } = useActions();
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<Sort>('most');
@@ -35,12 +37,13 @@ export default function PeopleScreen() {
   const q = query.trim().toLowerCase();
   const list = useMemo(() => {
     const rows = people.filter((p) => !q || p.name.toLowerCase().includes(q));
-    return rows.sort((a, b) => {
+    rows.sort((a, b) => {
       if (sort === 'name') return a.name.localeCompare(b.name);
       if (sort === 'recent') return (stats[b.id]?.last ?? 0) - (stats[a.id]?.last ?? 0) || a.name.localeCompare(b.name);
       return (stats[b.id]?.count ?? 0) - (stats[a.id]?.count ?? 0) || a.name.localeCompare(b.name);
     });
-  }, [people, q, sort, stats]);
+    return pinMe(rows, meId);
+  }, [people, q, sort, stats, meId]);
 
   const exact = people.some((p) => p.name.toLowerCase() === q);
   const nextSort: Record<Sort, Sort> = { most: 'name', name: 'recent', recent: 'most' };
@@ -107,17 +110,21 @@ export default function PeopleScreen() {
         }
         renderItem={({ item }) => {
           const s = stats[item.id];
+          const tagMe = showMeAsMe && item.id === meId;
           return (
             <Pressable
               style={({ pressed }) => [styles.row, pressed && { opacity: 0.8 }]}
               onPress={() => router.push(`/person/${item.id}`)}
               accessibilityRole="button"
-              accessibilityLabel={`${item.name}, ${s?.count ?? 0} notes`}>
+              accessibilityLabel={`${item.name}${tagMe ? ', you' : ''}, ${s?.count ?? 0} notes`}>
               <Avatar name={item.name} color={item.color} size={44} />
               <View style={{ flex: 1 }}>
-                <Text style={styles.name} numberOfLines={1}>
-                  {item.name}
-                </Text>
+                <View style={styles.nameRow}>
+                  <Text style={[styles.name, { flexShrink: 1 }]} numberOfLines={1}>
+                    {item.name}
+                  </Text>
+                  {tagMe ? <MeTag /> : null}
+                </View>
                 <Text style={styles.meta} numberOfLines={1}>
                   {s?.last != null ? `Last noted ${formatDate(s.last)}` : s?.count ? 'Nothing dated yet' : 'Nothing in the jar yet'}
                 </Text>
@@ -159,6 +166,7 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     padding: space.md,
   },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   name: { fontSize: 16, fontWeight: '800', color: colors.ink },
   meta: { fontSize: 13, color: colors.sub, marginTop: 2 },
   count: { fontSize: 18, fontWeight: '800', color: colors.ink },

@@ -7,12 +7,14 @@ import { Card } from '@/components/ui';
 import { confirm } from '@/lib/confirm';
 import { storageKind } from '@/lib/db';
 import { countTypes } from '@/lib/query';
-import { useActions, useData, useLock, useSettings } from '@/lib/store';
+import { useActions, useData, useLock, useMe, useSettings } from '@/lib/store';
 
 /** The settings menu: one row per area, each opening its own page. */
 export default function SettingsHome() {
-  const { allEntries, people } = useData();
+  const { allEntries, people, peopleById } = useData();
   const settings = useSettings();
+  const { meId } = useMe();
+  const me = meId ? peopleById[meId] : undefined;
   const { hasPasscode, unlocked } = useLock();
   const { eraseAll } = useActions();
   const { guarded, modal } = useGuard();
@@ -24,6 +26,28 @@ export default function SettingsHome() {
   return (
     <ScrollView contentContainerStyle={ui.content}>
       <Card style={ui.card}>
+        <Row
+          icon="person-circle-outline"
+          label="This is me"
+          hint={me ? `${me.name}${settings.showMeAsMe ? ' · shown as “Me”' : ''}` : 'Not set · pick which person is you'}
+          onPress={() => router.push('/settings/me')}
+        />
+        <Row
+          icon="phone-portrait-outline"
+          label="Friends’ phones"
+          hint={
+            settings.friends.length === 0
+              ? 'Remembered when you share with a friend'
+              : settings.friends.length === 1
+                ? '1 phone remembered'
+                : `${settings.friends.length} phones remembered`
+          }
+          onPress={() => router.push('/settings/friends')}
+          last
+        />
+      </Card>
+
+      <Card style={[ui.card, ui.section]}>
         <Row
           icon="lock-closed-outline"
           label="Passcode lock"

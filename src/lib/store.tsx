@@ -43,6 +43,10 @@ function readSettings(raw: string | null): Settings {
   };
   if (rest.explicitInAllJars === undefined && typeof explicitInNormalJar === 'boolean') s.explicitInAllJars = explicitInNormalJar;
   if (!Array.isArray(s.jarHidden)) s.jarHidden = [];
+  if (typeof s.phoneId !== 'string') s.phoneId = '';
+  s.friends = Array.isArray(s.friends)
+    ? s.friends.filter((f) => f && typeof f.phoneId === 'string' && typeof f.personId === 'string')
+    : [];
   return s;
 }
 
@@ -189,6 +193,13 @@ export interface LockValue {
   unlocked: boolean;
 }
 
+export interface MeValue {
+  /** The person who is you, or null when not set (or they no longer exist). */
+  meId: string | null;
+  /** Notes say "Me" and lists tag you. Your own profile says Me either way. */
+  showMeAsMe: boolean;
+}
+
 export interface ActionsValue {
   addPerson: (name: string) => Person;
   renamePerson: (id: string, name: string) => boolean;
@@ -209,6 +220,9 @@ export interface ActionsValue {
   lock: () => void;
 
   updateSettings: (patch: Partial<Settings>) => void;
+  /** Remember (or update) which of your people a friend's phone belongs to. */
+  rememberFriend: (phoneId: string, name: string, personId: string) => void;
+  forgetFriend: (phoneId: string) => void;
   exportBackup: () => string;
   restoreBackup: (json: string) => { people: number; entries: number };
   eraseAll: () => void;
@@ -219,6 +233,7 @@ type StoreValue = DataValue & LockValue & ActionsValue & { settings: Settings };
 const DataContext = createContext<DataValue | null>(null);
 const SettingsContext = createContext<Settings | null>(null);
 const LockContext = createContext<LockValue | null>(null);
+const MeContext = createContext<MeValue | null>(null);
 const ActionsContext = createContext<ActionsValue | null>(null);
 
 function need<T>(v: T | null): T {
@@ -232,6 +247,8 @@ export const useData = () => need(useContext(DataContext));
 export const useSettings = () => need(useContext(SettingsContext));
 /** Whether a passcode is set and whether it has been entered. */
 export const useLock = () => need(useContext(LockContext));
+/** Which person is you. Only changes when that does, so note cards can use it cheaply. */
+export const useMe = () => need(useContext(MeContext));
 /** Every action. Never changes, so it never causes a re-render on its own. */
 export const useActions = () => need(useContext(ActionsContext));
 
@@ -308,6 +325,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setPeopleState(peopleRef.current);
         setSettingsState(settingsRef.current);
         setEntriesState(e);
+        // First start (or an older version): give this phone its own id for meeting friends' phones.
+        if (!settingsRef.current.phoneId) setSettings({ ...settingsRef.current, phoneId: Crypto.randomUUID() });
       } catch (err) {
         console.warn('People Jars: failed to load', err);
       } finally {
@@ -317,7 +336,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [setSettings]);
 
   // Re-lock whenever the app leaves the foreground.
   useEffect(() => {
@@ -380,14 +399,30 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [setEntries],
   );
 
-  /** Keeps the jar's hidden list in step when someone is deleted (toId null) or merged. */
-  const remapHidden = useCallback(
+  /**
+   * Keeps settings that point at people in step when someone is merged, or deleted (toId null):
+   * the jars' hidden list, Me, and remembered friends' phones.
+   */
+  const remapSettingsPerson = useCallback(
     (fromId: string, toId: string | null) => {
-      const hidden = settingsRef.current.jarHidden;
-      if (!hidden.includes(fromId)) return;
-      const next = hidden.filter((x) => x !== fromId);
-      if (toId && !next.includes(toId)) next.push(toId);
-      setSettings({ ...settingsRef.current, jarHidden: next });
+      const s = settingsRef.current;
+      const hiddenHit = s.jarHidden.includes(fromId);
+      const meHit = s.meId === fromId;
+      const friendsHit = s.friends.some((f) => f.personId === fromId);
+      if (!hiddenHit && !meHit && !friendsHit) return;
+      const next = { ...s };
+      if (hiddenHit) {
+        const hidden = s.jarHidden.filter((x) => x !== fromId);
+        if (toId && !hidden.includes(toId)) hidden.push(toId);
+        next.jarHidden = hidden;
+      }
+      if (meHit) next.meId = toId;
+      if (friendsHit) {
+        next.friends = toId
+          ? s.friends.map((f) => (f.personId === fromId ? { ...f, personId: toId } : f))
+          : s.friends.filter((f) => f.personId !== fromId);
+      }
+      setSettings(next);
     },
     [setSettings],
   );
@@ -395,20 +430,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const deletePerson = useCallback(
     (id: string) => {
       reassign(id, null);
-      remapHidden(id, null);
+      remapSettingsPerson(id, null);
       setPeople(peopleRef.current.filter((p) => p.id !== id));
     },
-    [reassign, remapHidden, setPeople],
+    [reassign, remapSettingsPerson, setPeople],
   );
 
   const mergePeople = useCallback(
     (fromId: string, intoId: string) => {
       if (fromId === intoId) return;
       reassign(fromId, intoId);
-      remapHidden(fromId, intoId);
+      remapSettingsPerson(fromId, intoId);
       setPeople(peopleRef.current.filter((p) => p.id !== fromId));
     },
-    [reassign, remapHidden, setPeople],
+    [reassign, remapSettingsPerson, setPeople],
   );
 
   // ---- entries ------------------------------------------------------------
@@ -492,6 +527,24 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [setSettings],
   );
 
+  const rememberFriend = useCallback(
+    (phoneId: string, name: string, personId: string) => {
+      if (!phoneId || phoneId === settingsRef.current.phoneId) return;
+      const friend = { phoneId, name, personId, lastSeen: Date.now() };
+      const others = settingsRef.current.friends.filter((f) => f.phoneId !== phoneId);
+      setSettings({ ...settingsRef.current, friends: [...others, friend] });
+    },
+    [setSettings],
+  );
+
+  const forgetFriend = useCallback(
+    (phoneId: string) => {
+      const friends = settingsRef.current.friends.filter((f) => f.phoneId !== phoneId);
+      setSettings({ ...settingsRef.current, friends });
+    },
+    [setSettings],
+  );
+
   const exportBackup = useCallback(() => {
     return JSON.stringify({
       app: 'people-jars',
@@ -499,12 +552,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       exportedAt: new Date().toISOString(),
       people: peopleRef.current,
       entries: entriesRef.current,
+      meId: settingsRef.current.meId,
     });
   }, []);
 
   const restoreBackup = useCallback(
     (json: string) => {
-      const data = JSON.parse(json) as { app?: string; people?: Person[]; entries?: unknown[] };
+      const data = JSON.parse(json) as { app?: string; people?: Person[]; entries?: unknown[]; meId?: unknown };
       if (data.app !== 'people-jars' || !Array.isArray(data.people) || !Array.isArray(data.entries)) {
         throw new Error('That does not look like a People Jars backup.');
       }
@@ -539,15 +593,24 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
       if (addedPeople) setPeople(nextPeople);
       if (addedEntries) setEntries(nextEntries);
+      // Who Me is comes back too, but never replaces a Me already set here.
+      const currentMe = settingsRef.current.meId;
+      const backupMe = typeof data.meId === 'string' ? idMap[data.meId] : undefined;
+      if (backupMe && !(currentMe && nextPeople.some((p) => p.id === currentMe))) {
+        setSettings({ ...settingsRef.current, meId: backupMe });
+      }
       return { people: addedPeople, entries: addedEntries };
     },
-    [setEntries, setPeople],
+    [setEntries, setPeople, setSettings],
   );
 
   const eraseAll = useCallback(() => {
     setPeople([]);
     setEntries([]);
-    if (settingsRef.current.jarHidden.length) setSettings({ ...settingsRef.current, jarHidden: [] });
+    const s = settingsRef.current;
+    if (s.jarHidden.length || s.meId || s.friends.length) {
+      setSettings({ ...s, jarHidden: [], meId: null, friends: [] });
+    }
   }, [setEntries, setPeople, setSettings]);
 
   // ---- derived ------------------------------------------------------------
@@ -579,6 +642,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [loaded, people, peopleById, allEntries, entries, hiddenCount],
   );
   const lockValue = useMemo<LockValue>(() => ({ hasPasscode, unlocked }), [hasPasscode, unlocked]);
+  const meId = settings.meId && peopleById[settings.meId] ? settings.meId : null;
+  const meValue = useMemo<MeValue>(() => ({ meId, showMeAsMe: settings.showMeAsMe }), [meId, settings.showMeAsMe]);
   // Every action is a stable callback, so this object is made once.
   const actions = useMemo<ActionsValue>(
     () => ({
@@ -598,6 +663,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       unlock,
       lock,
       updateSettings,
+      rememberFriend,
+      forgetFriend,
       exportBackup,
       restoreBackup,
       eraseAll,
@@ -619,6 +686,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       unlock,
       lock,
       updateSettings,
+      rememberFriend,
+      forgetFriend,
       exportBackup,
       restoreBackup,
       eraseAll,
@@ -629,7 +698,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     <ActionsContext.Provider value={actions}>
       <LockContext.Provider value={lockValue}>
         <SettingsContext.Provider value={settings}>
-          <DataContext.Provider value={data}>{children}</DataContext.Provider>
+          <MeContext.Provider value={meValue}>
+            <DataContext.Provider value={data}>{children}</DataContext.Provider>
+          </MeContext.Provider>
         </SettingsContext.Provider>
       </LockContext.Provider>
     </ActionsContext.Provider>

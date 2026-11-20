@@ -6,13 +6,14 @@ import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-na
 import { BarChart } from '@/components/charts';
 import { EntryCard } from '@/components/EntryCard';
 import { PersonPicker } from '@/components/PersonPicker';
-import { Avatar, Button, Card, Chip, EmptyState, SectionTitle } from '@/components/ui';
+import { Avatar, Button, Card, Chip, EmptyState, MeTag, SectionTitle } from '@/components/ui';
 import { confirm, notify } from '@/lib/confirm';
 import { formatDate, WEEK_ORDER, WEEKDAYS, WEEKDAYS_LONG } from '@/lib/dates';
 import { involvement } from '@/lib/model';
 import { goBack } from '@/lib/nav';
+import { getTransport } from '@/lib/nearby';
 import { countByWeekday } from '@/lib/query';
-import { byNewest, useActions, useData } from '@/lib/store';
+import { byNewest, useActions, useData, useMe } from '@/lib/store';
 import { colors, personColors, radius, space } from '@/lib/theme';
 import { Entry } from '@/lib/types';
 
@@ -21,8 +22,11 @@ type Show = 'all' | 'quote' | 'joke' | 'fact' | 'related';
 export default function PersonScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { peopleById, entries } = useData();
+  const { meId } = useMe();
   const { renamePerson, setPersonColor, deletePerson, mergePeople } = useActions();
   const person = id ? peopleById[id] : undefined;
+  // Your own profile always says Me, whatever "Show me as Me" is set to.
+  const isMe = !!person && person.id === meId;
 
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState('');
@@ -117,11 +121,12 @@ export default function PersonScreen() {
               setEditing(true);
             }}
             accessibilityRole="button"
-            accessibilityLabel={`${person.name}. Rename`}>
+            accessibilityLabel={`${person.name}${isMe ? ', you' : ''}. Rename`}>
             <Text style={styles.name}>{person.name}</Text>
             <Ionicons name="pencil" size={16} color={colors.sub} />
           </Pressable>
         )}
+        {isMe && !editing ? <MeTag /> : null}
         {editing ? (
           <View style={styles.swatches}>
             {personColors.map((c) => (
@@ -175,6 +180,15 @@ export default function PersonScreen() {
       ) : null}
 
       <View style={styles.actions}>
+        {getTransport() && direct.length ? (
+          <Button
+            label="Send their notes"
+            icon="paper-plane-outline"
+            variant="ghost"
+            small
+            onPress={() => router.push({ pathname: '/share/send', params: { person: person.id } })}
+          />
+        ) : null}
         <Button label="Merge into…" icon="git-merge-outline" variant="ghost" small onPress={() => setMerging(true)} />
         <Button
           label="Delete"
@@ -220,7 +234,7 @@ export default function PersonScreen() {
 
   return (
     <View style={{ flex: 1 }}>
-      <Stack.Screen options={{ title: person.name }} />
+      <Stack.Screen options={{ title: isMe ? 'Me' : person.name }} />
       <FlatList
         data={shown}
         keyExtractor={(e) => e.id}
@@ -309,6 +323,6 @@ const styles = StyleSheet.create({
   tapHint: { fontSize: 12, color: colors.faint, marginTop: 4 },
   dayBar: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   dayText: { flex: 1, fontSize: 14, fontWeight: '700', color: colors.ink },
-  actions: { flexDirection: 'row', gap: space.sm, justifyContent: 'center' },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, justifyContent: 'center' },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 });

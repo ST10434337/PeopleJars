@@ -1,12 +1,15 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useLocalSearchParams } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import React, { useMemo } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { EntryEditor } from '@/components/EntryEditor';
 import { EmptyState } from '@/components/ui';
 import { confirm } from '@/lib/confirm';
 import { goBack } from '@/lib/nav';
 import { entryToDraft, useActions, useData } from '@/lib/store';
+import { colors, radius, space } from '@/lib/theme';
 
 export default function EditEntryScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -28,6 +31,14 @@ export default function EditEntryScreen() {
       submitLabel="Save changes"
       keyboardOffset={headerHeight}
       allowUnassigned={false}
+      header={
+        entry.sharedBy ? (
+          <View style={styles.from}>
+            <Ionicons name="paper-plane-outline" size={15} color={colors.paraphrase} />
+            <Text style={styles.fromText}>From {entry.sharedBy}</Text>
+          </View>
+        ) : undefined
+      }
       onSubmit={(draft) => {
         updateEntry(entry.id, draft);
         goBack();
@@ -41,3 +52,18 @@ export default function EditEntryScreen() {
     />
   );
 }
+
+const styles = StyleSheet.create({
+  from: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    alignSelf: 'flex-start',
+    backgroundColor: colors.paraphraseSoft,
+    borderRadius: radius.pill,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    marginBottom: space.sm,
+  },
+  fromText: { fontSize: 13, fontWeight: '700', color: colors.paraphrase },
+});

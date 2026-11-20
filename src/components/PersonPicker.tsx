@@ -3,11 +3,12 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { FlatList, KeyboardAvoidingView, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useActions, useData } from '@/lib/store';
+import { pinMe } from '@/lib/me';
+import { useActions, useData, useMe } from '@/lib/store';
 import { colors, radius, space } from '@/lib/theme';
 import { Person } from '@/lib/types';
 
-import { Avatar } from './ui';
+import { Avatar, MeTag } from './ui';
 
 /**
  * Bottom-sheet style picker: search existing people or create a new one.
@@ -33,6 +34,7 @@ export function PersonPicker({
   allowCreate?: boolean;
 }) {
   const { people, allEntries } = useData();
+  const { meId, showMeAsMe } = useMe();
   const { addPerson } = useActions();
   const insets = useSafeAreaInsets();
   const [query, setQuery] = useState('');
@@ -53,10 +55,11 @@ export function PersonPicker({
   const q = query.trim().toLowerCase();
   const list = useMemo(() => {
     const all = [...(extraPeople ?? []), ...people].filter((p) => p.id !== excludeId);
-    return all
+    const sorted = all
       .filter((p) => !q || p.name.toLowerCase().includes(q))
       .sort((a, b) => (counts[b.id] ?? 0) - (counts[a.id] ?? 0) || a.name.localeCompare(b.name));
-  }, [people, extraPeople, excludeId, q, counts]);
+    return pinMe(sorted, meId);
+  }, [people, extraPeople, excludeId, q, counts, meId]);
 
   const exact = list.some((p) => p.name.toLowerCase() === q);
   const canCreate = allowCreate && q.length > 0 && !exact;
@@ -118,9 +121,12 @@ export function PersonPicker({
                 onPress={() => onPick(item)}
                 accessibilityRole="button">
                 <Avatar name={item.name} color={item.color} size={34} />
-                <Text style={styles.rowName} numberOfLines={1}>
-                  {item.name}
-                </Text>
+                <View style={styles.rowNameWrap}>
+                  <Text style={[styles.rowName, { flexShrink: 1 }]} numberOfLines={1}>
+                    {item.name}
+                  </Text>
+                  {showMeAsMe && item.id === meId ? <MeTag /> : null}
+                </View>
                 <Text style={styles.rowCount}>
                   {item.id.startsWith('new:') ? 'new' : (counts[item.id] ?? 0) || ''}
                 </Text>
@@ -176,7 +182,8 @@ const styles = StyleSheet.create({
   createText: { fontSize: 16, fontWeight: '700', color: colors.accent, flex: 1 },
   list: { marginTop: space.xs },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 9, borderRadius: radius.sm },
-  rowName: { fontSize: 16, color: colors.ink, flex: 1, fontWeight: '600' },
+  rowNameWrap: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  rowName: { fontSize: 16, color: colors.ink, fontWeight: '600' },
   rowCount: { fontSize: 13, color: colors.faint },
   emptyText: { color: colors.sub, textAlign: 'center', paddingVertical: 24, fontSize: 14 },
 });

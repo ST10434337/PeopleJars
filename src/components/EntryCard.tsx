@@ -4,8 +4,9 @@ import React, { useState } from 'react';
 import { Pressable, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
 
 import { formatWhen } from '@/lib/dates';
+import { useNoteResolve } from '@/lib/me';
 import { punchlineIndex } from '@/lib/model';
-import { useActions, useData } from '@/lib/store';
+import { useActions } from '@/lib/store';
 import { colors, radius, space } from '@/lib/theme';
 import { Entry, Person, QuoteLine } from '@/lib/types';
 
@@ -192,11 +193,10 @@ export function EntryCard({
   onPress?: () => void;
   style?: StyleProp<ViewStyle>;
 }) {
-  const { peopleById } = useData();
+  const resolve = useNoteResolve();
   const { toggleStar } = useActions();
   const [revealed, setRevealed] = useState(false);
   const open = onPress ?? (() => router.push(`/entry/${entry.id}`));
-  const resolve = (id: string | null) => (id ? peopleById[id] : undefined);
   const toProfile = (id: string) => router.push(`/person/${id}`);
   const allParaphrase = entry.type === 'quote' && entry.lines.length > 0 && entry.lines.every((l) => l.kind === 'paraphrase');
   const hasPunchline = punchlineIndex(entry) >= 0;

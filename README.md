@@ -46,11 +46,23 @@ The app icon is drawn by `scripts/make-icons.js`; run `npm run icons` after edit
 | --- | --- |
 | **Jar** | Shake the phone (or tap the jar) for a random note. Swipe or use the arrows between jars: the normal jar, an optional **jokes jar** and **facts jar**, and the **explicit jar** (a corked potion with a skull and crossbones, only while unlocked or when no passcode is set). |
 | **Log** | Add a **quote**, **joke** or **fact** (see below). Date is "just now", a picked date/time, or none; a date in the future gets a heads-up but is allowed. Lines can be moved up and down. Flags: `[E]` explicit, favourite. Optional "Related to" people. |
-| **Search** | Free-text search plus filters: people, day of the week, date range, exact/paraphrase, favourites, `[E]`. Shows how many quotes matched and who said them. |
-| **Stats** | Quotes per month, who said the most, day of week, time of day, exact vs paraphrase. Scope to all time, a year, or a month (tap a bar). |
-| **People** | Everyone you have quoted. Tap for a profile with all their quotes; tap a day on their weekday chart to list only what they said on that day. Rename, recolour, merge two people, or delete. |
+| **Party** | Coming soon: Jar Party, an offline guess-who-said-it game with friends (see `docs/ROADMAP.md`). |
+| **Explore** | A Search / Stats switch at the top. Each half keeps its filters while you switch. **Search:** free-text search plus filters: people, day of the week, date range, exact/paraphrase, favourites, `[E]`. Shows how many quotes matched and who said them. **Stats:** quotes per month, who said the most, day of week, time of day, exact vs paraphrase. Scope to all time, a year, or a month (tap a bar). |
+| **Profile** | You (once **This is me** is set; tap to open your profile), **People**, **Share with a friend** / **Get from a friend**, and **Settings**. |
 
-**Settings** (cog, top right) is a short menu; each row opens its own page: Passcode lock, Jars, Hidden from the jars, Export and backup, Import, and Erase everything.
+**Sharing with a friend** (Profile): phone to phone, no internet. The receiver opens **Get from a friend** (their phone is visible only while that screen is open); the sender opens **Share with a friend** (or **Send their notes** on a person's profile), ticks notes, taps the friend's phone, checks both phones show the same 4-digit code, says which person in the notes is the friend, and sends. The receiver sees everything first: duplicates come unticked, their people are matched to the receiver's (notes about the receiver land on their Me), explicit notes stay hidden until unlocked, and nothing is saved until **Add**. Shared notes say "From Josh" on their page. Both screens need **This is me** set. Phones you've shared with are remembered (Settings → Friends' phones) so matching is automatic next time. It uses Google Nearby Connections: Bluetooth and Wi-Fi between the phones, with no internet and no shared Wi-Fi needed. Both phones need the installed app and Google Play services, and Android asks once for the **Nearby devices** permission (Location on Android 12L and older). Expo Go and the web preview can't do this, so a pretend friend's phone, "Josh", stands in there. See `docs/ROADMAP.md` → "Testing sharing on two phones".
+
+**People** (Profile → People): everyone you have quoted. Tap for a profile with all their quotes; tap a day on their weekday chart to list only what they said on that day. Rename, recolour, merge two people, or delete.
+
+**Settings** (Profile → Settings) is a short menu; each row opens its own page: This is me, Passcode lock, Jars, Hidden from the jars, Export and backup, Import, and Erase everything. The lock button (top right, once a passcode is set) stays in every tab's header.
+
+### This is me (Settings → This is me)
+
+Pick which person in your jar is you, or type your name to add yourself. Your profile then says **Me** at the top, and you're pinned first in the People list and the person pickers.
+
+- **Show me as "Me"** (on by default): notes you said, told or that are about you show "Me" instead of your name (in the jar, cards and search), and lists tag you ("Luke (me)" in Stats and Search). Off: your name everywhere except your own profile.
+- **Import:** once Me is set, WhatsApp's "You" (and a name of "Me") goes to you instead of a new person called "You".
+- Merging Me into someone moves Me with it; deleting that person clears it. Backup files remember who Me is, and restoring sets it only if it isn't set yet.
 
 ### The jars (Settings → Jars)
 
@@ -75,7 +87,7 @@ The app icon is drawn by `scripts/make-icons.js`; run `npm run icons` after edit
 - **Fact:** something about one person. Shows on their profile and in search (and in the jars if switched on), but not in Stats.
 - **Related to:** any note can list related people; it then also shows on their profiles.
 
-Editing a note lets you change its type. Turning a quote into a joke turns each line's person into a character of the same name, so placeholder people made for old jokes can then be deleted from the People tab.
+Editing a note lets you change its type. Turning a quote into a joke turns each line's person into a character of the same name, so placeholder people made for old jokes can then be deleted from People (Profile → People).
 
 Notes saved by version 1.0 are read as quotes, so updating keeps everything.
 
@@ -114,13 +126,21 @@ If a passcode is set, exporting asks for it first, because the files include exp
 ## Code map
 
 ```
-src/app/            screens (Expo Router): (tabs)/ index, log, search, stats, people
-                    entry/[id], person/[id], import, settings/ index, passcode, jars, hidden, backup
-src/components/     EntryEditor, EntryCard, PersonPicker, DatePickerModal, Jar, JarArt (potion, faces, bulb),
+src/app/            screens (Expo Router): (tabs)/ index, log, party, explore, profile
+                    people, entry/[id], person/[id], import, share/ send, receive,
+                    settings/ index, me, friends, passcode, jars, hidden, backup
+src/components/     SearchView + StatsView (the two halves of Explore), EntryEditor, EntryCard, PersonPicker,
+                    NotePicker, PersonMatch, ShareKit, DatePickerModal, Jar, JarArt (potion, faces, bulb),
                     SettingsKit (settings rows, passcode guard), PasscodeModal, FutureTag, charts, ui
-src/lib/            store.tsx (state, split into data / settings / lock / actions contexts),
+src/lib/            store.tsx (state, split into data / settings / lock / me / actions contexts), me.ts ("Me" names),
+                    nearby/ (phone-to-phone connection: transport interface, pretend friend), share.ts (what goes
+                    over it), useShareLink.ts,
                     db.ts (SQLite) + db.web.ts + legacyStorage.ts, jars.ts (what goes in each jar),
                     parseImport.ts, query.ts, dates.ts, types.ts, theme.ts
+plugins/            with-nearby-permissions.js (Nearby's Android permissions; see the comment in it for why
+                    they differ slightly from Google's guide)
+scripts/            build-apk.js, make-icons.js, fix-nearby-connections.js (postinstall: adds a file
+                    expo-nearby-connections 1.1.1 forgot to publish)
 ```
 
 Checks: `npx tsc --noEmit` and `npx expo-doctor`.

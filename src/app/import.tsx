@@ -22,9 +22,10 @@ import { Button, EmptyState, SectionTitle, Segmented } from '@/components/ui';
 import { notify } from '@/lib/confirm';
 import { goBack } from '@/lib/nav';
 import { formatWhen } from '@/lib/dates';
+import { useNoteResolve } from '@/lib/me';
 import { parseImport } from '@/lib/parseImport';
-import { mapPeople } from '@/lib/model';
-import { draftToEntry, newDraft, uid, useActions, useData, useSettings } from '@/lib/store';
+import { mapPeople, noteSignature } from '@/lib/model';
+import { draftToEntry, newDraft, uid, useActions, useData, useMe, useSettings } from '@/lib/store';
 import { colors, personColors, radius, space } from '@/lib/theme';
 import { Entry, EntryDraft, Person } from '@/lib/types';
 
@@ -35,7 +36,7 @@ interface Item {
   duplicate: boolean;
 }
 
-const signature = (saidAt: number | null, texts: string[]) => `${saidAt ?? 'x'}|${texts.join('|').toLowerCase()}`;
+const signature = noteSignature;
 
 const EXAMPLE = `[16/11, 21:10] You: Dave: "I'm not saying I'm Batman"
 [16/11, 21:12] You: At the braai
@@ -43,7 +44,8 @@ Sam: 'something about not trusting ducks'
 Dave: "Ducks know what they did"`;
 
 export default function ImportScreen() {
-  const { people, peopleById, allEntries } = useData();
+  const { people, allEntries } = useData();
+  const { meId } = useMe();
   const settings = useSettings();
   const { updateSettings, addEntries } = useActions();
   const insets = useSafeAreaInsets();
@@ -55,8 +57,7 @@ export default function ImportScreen() {
   const [pending, setPending] = useState<Person[]>([]);
   const [editing, setEditing] = useState<string | null>(null);
 
-  const resolve = (id: string | null): Person | undefined =>
-    id ? (peopleById[id] ?? pending.find((p) => p.id === id)) : undefined;
+  const resolve = useNoteResolve((id) => pending.find((p) => p.id === id));
 
   const preview = () => {
     const parsed = parseImport(text, {
@@ -74,6 +75,8 @@ export default function ImportScreen() {
     const idFor = (speaker: string | null): string | null => {
       if (!speaker) return null;
       const key = speaker.toLowerCase();
+      // WhatsApp calls your own messages "You"; once Me is set, "You" and "Me" are that person.
+      if (meId && (key === 'you' || key === 'me')) return meId;
       const existing = byName.get(key);
       if (existing) return existing;
       const id = `new:${key}`;

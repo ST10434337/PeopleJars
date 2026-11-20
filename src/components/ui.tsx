@@ -126,12 +126,23 @@ export function SectionTitle({ children, style }: { children: React.ReactNode; s
   return <Text style={[styles.sectionTitle, style]}>{children}</Text>;
 }
 
+/** The small "Me" label next to the person who is you. */
+export function MeTag({ style }: { style?: StyleProp<ViewStyle> }) {
+  return (
+    <View style={[styles.meTag, style]} accessibilityLabel="This is you">
+      <Text style={styles.meTagText}>Me</Text>
+    </View>
+  );
+}
+
 export function Avatar({ name, color, size = 36 }: { name: string; color: string; size?: number }) {
+  // First letter of the first two words, skipping leading punctuation: "Josh (pretend phone)" → "JP".
   const initials = name
     .split(/\s+/)
+    .map((w) => w.replace(/^[^A-Za-z0-9À-￿]+/, '')[0] ?? '')
     .filter(Boolean)
     .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase() ?? '')
+    .map((c) => c.toUpperCase())
     .join('');
   return (
     <View
@@ -242,6 +253,8 @@ const styles = StyleSheet.create({
     color: colors.sub,
     marginBottom: space.sm,
   },
+  meTag: { backgroundColor: colors.accentSoft, borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 2 },
+  meTagText: { fontSize: 11.5, fontWeight: '800', color: colors.accent, letterSpacing: 0.3 },
   empty: { alignItems: 'center', paddingVertical: 48, paddingHorizontal: 32, gap: 8 },
   emptyTitle: { fontSize: 17, fontWeight: '800', color: colors.ink, textAlign: 'center' },
   emptyBody: { fontSize: 14, color: colors.sub, textAlign: 'center', lineHeight: 20 },

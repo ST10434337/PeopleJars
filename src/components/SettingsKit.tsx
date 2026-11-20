@@ -52,34 +52,38 @@ export function useGuard() {
   return { guarded, ask, modal };
 }
 
-/** A row that opens something. */
+/** A row that opens something. `disabled` greys it out, e.g. for something not built yet. */
 export function Row({
   icon,
   label,
   hint,
   onPress,
   danger,
+  disabled,
   last,
 }: {
   icon: IconName;
   label: string;
   hint?: string;
-  onPress: () => void;
+  onPress?: () => void;
   danger?: boolean;
+  disabled?: boolean;
   last?: boolean;
 }) {
   const tint = danger ? colors.explicit : colors.ink;
   return (
     <Pressable
       onPress={onPress}
+      disabled={disabled || !onPress}
       accessibilityRole="button"
-      style={({ pressed }) => [ui.row, !last && ui.rowBorder, pressed && { opacity: 0.6 }]}>
+      accessibilityState={{ disabled: !!disabled }}
+      style={({ pressed }) => [ui.row, !last && ui.rowBorder, disabled && { opacity: 0.45 }, pressed && { opacity: 0.6 }]}>
       <Ionicons name={icon} size={20} color={danger ? colors.explicit : colors.accent} />
       <View style={{ flex: 1 }}>
         <Text style={[ui.rowLabel, { color: tint }]}>{label}</Text>
         {hint ? <Text style={ui.rowHint}>{hint}</Text> : null}
       </View>
-      <Ionicons name="chevron-forward" size={18} color={colors.faint} />
+      {disabled ? null : <Ionicons name="chevron-forward" size={18} color={colors.faint} />}
     </Pressable>
   );
 }
