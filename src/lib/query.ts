@@ -210,3 +210,13 @@ export function busiestDay(entries: Entry[]): { day: number; count: number } | n
   for (const [day, count] of map) if (count > 0 && (!best || count > best.count)) best = { day, count };
   return best;
 }
+
+/** Up to `n` items picked at random (a shuffled copy, cut short). */
+export function randomSample<T>(items: T[], n: number): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy.slice(0, n);
+}

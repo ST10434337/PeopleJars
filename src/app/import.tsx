@@ -24,7 +24,7 @@ import { goBack } from '@/lib/nav';
 import { formatWhen } from '@/lib/dates';
 import { useNoteResolve } from '@/lib/me';
 import { parseImport } from '@/lib/parseImport';
-import { mapPeople } from '@/lib/model';
+import { mapPeople, noteSignature } from '@/lib/model';
 import { draftToEntry, newDraft, uid, useActions, useData, useMe, useSettings } from '@/lib/store';
 import { colors, personColors, radius, space } from '@/lib/theme';
 import { Entry, EntryDraft, Person } from '@/lib/types';
@@ -36,7 +36,7 @@ interface Item {
   duplicate: boolean;
 }
 
-const signature = (saidAt: number | null, texts: string[]) => `${saidAt ?? 'x'}|${texts.join('|').toLowerCase()}`;
+const signature = noteSignature;
 
 const EXAMPLE = `[16/11, 21:10] You: Dave: "I'm not saying I'm Batman"
 [16/11, 21:12] You: At the braai

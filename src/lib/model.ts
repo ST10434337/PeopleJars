@@ -30,7 +30,7 @@ export function normalizeEntry(raw: unknown, makeId: () => string): Entry | null
     : [];
   const punchlineId =
     type === 'joke' && typeof e.punchlineId === 'string' && lines.some((l) => l.id === e.punchlineId) ? e.punchlineId : null;
-  return {
+  const entry: Entry = {
     id: e.id,
     type,
     ownerId: type !== 'quote' && typeof e.ownerId === 'string' ? e.ownerId : null,
@@ -43,8 +43,15 @@ export function normalizeEntry(raw: unknown, makeId: () => string): Entry | null
     explicit: !!e.explicit,
     starred: !!e.starred,
     createdAt: typeof e.createdAt === 'number' ? e.createdAt : Date.now(),
-    source: e.source === 'import' ? 'import' : 'manual',
+    source: e.source === 'import' || e.source === 'shared' ? e.source : 'manual',
   };
+  if (typeof e.sharedBy === 'string' && e.sharedBy) entry.sharedBy = e.sharedBy;
+  return entry;
+}
+
+/** Same date and same words = the same note. Used to spot duplicates when importing or receiving notes. */
+export function noteSignature(saidAt: number | null, texts: string[]): string {
+  return `${saidAt ?? 'x'}|${texts.join('|').toLowerCase()}`;
 }
 
 export interface Credit {

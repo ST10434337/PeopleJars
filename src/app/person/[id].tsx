@@ -11,6 +11,7 @@ import { confirm, notify } from '@/lib/confirm';
 import { formatDate, WEEK_ORDER, WEEKDAYS, WEEKDAYS_LONG } from '@/lib/dates';
 import { involvement } from '@/lib/model';
 import { goBack } from '@/lib/nav';
+import { getTransport } from '@/lib/nearby';
 import { countByWeekday } from '@/lib/query';
 import { byNewest, useActions, useData, useMe } from '@/lib/store';
 import { colors, personColors, radius, space } from '@/lib/theme';
@@ -179,6 +180,15 @@ export default function PersonScreen() {
       ) : null}
 
       <View style={styles.actions}>
+        {getTransport() && direct.length ? (
+          <Button
+            label="Send their notes"
+            icon="paper-plane-outline"
+            variant="ghost"
+            small
+            onPress={() => router.push({ pathname: '/share/send', params: { person: person.id } })}
+          />
+        ) : null}
         <Button label="Merge into…" icon="git-merge-outline" variant="ghost" small onPress={() => setMerging(true)} />
         <Button
           label="Delete"
@@ -313,6 +323,6 @@ const styles = StyleSheet.create({
   tapHint: { fontSize: 12, color: colors.faint, marginTop: 4 },
   dayBar: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   dayText: { flex: 1, fontSize: 14, fontWeight: '700', color: colors.ink },
-  actions: { flexDirection: 'row', gap: space.sm, justifyContent: 'center' },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, justifyContent: 'center' },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 });

@@ -48,6 +48,8 @@ How to use this file:
 - **Party data** lives in its own SQLite file, which is deleted when the game ends (and on app start if one was left behind).
 - **Shared notes:** nothing saves until the receiver has seen the preview and tapped Add.
 - **Me** is marked with a "Me" tag, not a star. The star already means favourite.
+- **The pairing code is the app's own.** `expo-nearby-connections` doesn't expose Nearby's authentication digits, so each phone sends a random number in its hello, and both phones show 4 digits made from the two.
+- **The pretend friend is development-only.** In release builds, sharing shows "Coming soon" until the real Nearby connection is in.
 
 ---
 
@@ -57,7 +59,7 @@ How to use this file:
 | --- | --- | --- |
 | [x] | 1. [Me](#1-me) | Yes |
 | [x] | 2. [Tab bar and Profile](#2-tab-bar-and-profile) | Yes |
-| [ ] | 3. [Shared pieces](#3-shared-pieces) and [Share with a friend](#4-share-with-a-friend), on the pretend connection | Yes |
+| [x] | 3. [Shared pieces](#3-shared-pieces) and [Share with a friend](#4-share-with-a-friend), on the pretend connection | Yes |
 | [ ] | 4. Development build and the real Nearby connection: Share works between two phones | No, needs a dev build |
 | [ ] | 5. [Jar Party](#5-jar-party) on one phone with pretend players, to prove it's fun | Yes |
 | [ ] | 6. Jar Party over Nearby on real phones | No, needs a dev build |
@@ -109,7 +111,18 @@ How to use this file:
 
 ## 3. Shared pieces
 
-Built once, used by both Share and Party.
+Built once, used by both Share and Party. **Built in step 3**, with these files:
+
+| Piece | Where |
+| --- | --- |
+| Phone ID, remembered friends | `Settings.phoneId`, `Settings.friends`, store actions `rememberFriend` / `forgetFriend`; Settings → Friends' phones |
+| Connection layer | `src/lib/nearby/transport.ts` (the interface, mirrors `expo-nearby-connections`), `pretend.ts` (Josh), `index.ts` (`getTransport()`) |
+| Share protocol | `src/lib/share.ts`: hello/offer/part/reply messages, packing and checking notes, the pairing code, `acceptPackage` |
+| One phone-to-phone link | `src/lib/useShareLink.ts`: find or be found, connect, swap hellos and the code |
+| Person matching | `src/components/PersonMatch.tsx` |
+| Note picker | `src/components/NotePicker.tsx` |
+
+The Pretend friend, "Josh", sends you five sample notes (his, yours, Uncle Peter's, one explicit) when you open Get from a friend, and accepts whatever you send him. He goes through the same message size limit as a real phone, which already caught one bug (parts measured before escaping).
 
 - **Phone ID:** a random ID made once per install (`expo-crypto`, already installed). It lets phones recognise each other next time.
 - **Remembered friends:** a local list of phone ID, the name they go by, and which of your people they are. It's saved whenever you match someone during a share or a party, so the next match is automatic. Settings → **Friends' phones** lists them and lets you forget one.
@@ -151,6 +164,8 @@ Sends notes from your jar into a friend's jar, for keeps.
 **Data:** `Entry.source` gains `'shared'`; new optional field `Entry.sharedBy?: string`.
 
 **Done when:** two phones can share 1 note and 500 notes, the people land on the right people, duplicates are skipped, and cancelling saves nothing.
+
+**Status:** works end to end against the pretend friend (5 notes in, 508 notes out, duplicates skipped, people matched, Josh remembered). Not yet tried: explicit notes while locked, the "Who are you?" gate, cancelling or losing the connection part way. Real phones: step 4.
 
 ---
 
@@ -265,10 +280,13 @@ The reader is the next one in the shuffled order.
 - **Nearby:** the candidate is `expo-nearby-connections`:
   - v1.1.1, updated August 2026.
   - On Android it wraps Google Nearby Connections.
-  - Needs `react-native-nitro-modules`.
-  - Doesn't ask for permissions itself.
+  - Needs `react-native-nitro-modules` and the New Architecture, plus its config plugin and a prebuild.
+  - Doesn't ask for permissions itself. Its README lists: location (coarse and fine), Bluetooth advertise, connect and scan, and Nearby Wi-Fi devices.
+  - Text messages only (`sendText`): no files or streams, no size limit documented, and no authentication digits.
+  - Strategies: `P2P_STAR` (default, one host with spokes: right for the Party), `P2P_CLUSTER`, `P2P_POINT_TO_POINT`.
 
-  Check that it handles one host with several players before adopting it. Fallback: a small local Expo module (Kotlin) around Nearby Connections.
+  Step 4 writes `src/lib/nearby/nearby.ts` implementing `Transport` on top of it and makes `getTransport()` prefer it. Check that it handles one host with several players before relying on it for the Party. Fallback: a small local Expo module (Kotlin) around Nearby Connections.
+- **Message size:** one message stays under 7,000 characters (`MAX_TEXT`), comfortably inside Nearby's 32 KB byte payloads. Packages are split into parts measured after escaping.
 - **Development build:** Nearby needs one (`expo-dev-client`), because Expo Go doesn't include it. Everything else keeps working in Expo Go through the Pretend connection.
 - **Permissions:** Android's "Nearby devices" (Bluetooth scan, advertise and connect; Nearby Wi-Fi devices on Android 13+; location on older versions). Make sure `blockedPermissions` in `app.json` doesn't block them.
 - **Shape of the connection:** the Party is a star (the host in the middle, players around it). Share is one-to-one.

@@ -31,6 +31,18 @@ export default function SettingsHome() {
           label="This is me"
           hint={me ? `${me.name}${settings.showMeAsMe ? ' · shown as “Me”' : ''}` : 'Not set · pick which person is you'}
           onPress={() => router.push('/settings/me')}
+        />
+        <Row
+          icon="phone-portrait-outline"
+          label="Friends’ phones"
+          hint={
+            settings.friends.length === 0
+              ? 'Remembered when you share with a friend'
+              : settings.friends.length === 1
+                ? '1 phone remembered'
+                : `${settings.friends.length} phones remembered`
+          }
+          onPress={() => router.push('/settings/friends')}
           last
         />
       </Card>

@@ -43,6 +43,10 @@ function readSettings(raw: string | null): Settings {
   };
   if (rest.explicitInAllJars === undefined && typeof explicitInNormalJar === 'boolean') s.explicitInAllJars = explicitInNormalJar;
   if (!Array.isArray(s.jarHidden)) s.jarHidden = [];
+  if (typeof s.phoneId !== 'string') s.phoneId = '';
+  s.friends = Array.isArray(s.friends)
+    ? s.friends.filter((f) => f && typeof f.phoneId === 'string' && typeof f.personId === 'string')
+    : [];
   return s;
 }
 
@@ -216,6 +220,9 @@ export interface ActionsValue {
   lock: () => void;
 
   updateSettings: (patch: Partial<Settings>) => void;
+  /** Remember (or update) which of your people a friend's phone belongs to. */
+  rememberFriend: (phoneId: string, name: string, personId: string) => void;
+  forgetFriend: (phoneId: string) => void;
   exportBackup: () => string;
   restoreBackup: (json: string) => { people: number; entries: number };
   eraseAll: () => void;
@@ -318,6 +325,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setPeopleState(peopleRef.current);
         setSettingsState(settingsRef.current);
         setEntriesState(e);
+        // First start (or an older version): give this phone its own id for meeting friends' phones.
+        if (!settingsRef.current.phoneId) setSettings({ ...settingsRef.current, phoneId: Crypto.randomUUID() });
       } catch (err) {
         console.warn('People Jars: failed to load', err);
       } finally {
@@ -327,7 +336,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [setSettings]);
 
   // Re-lock whenever the app leaves the foreground.
   useEffect(() => {
@@ -390,23 +399,30 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [setEntries],
   );
 
-  /** Keeps the jar's hidden list in step when someone is deleted (toId null) or merged. */
-  const remapHidden = useCallback(
+  /**
+   * Keeps settings that point at people in step when someone is merged, or deleted (toId null):
+   * the jars' hidden list, Me, and remembered friends' phones.
+   */
+  const remapSettingsPerson = useCallback(
     (fromId: string, toId: string | null) => {
-      const hidden = settingsRef.current.jarHidden;
-      if (!hidden.includes(fromId)) return;
-      const next = hidden.filter((x) => x !== fromId);
-      if (toId && !next.includes(toId)) next.push(toId);
-      setSettings({ ...settingsRef.current, jarHidden: next });
-    },
-    [setSettings],
-  );
-
-  /** Me follows a merge, and is cleared when that person is deleted (toId null). */
-  const remapMe = useCallback(
-    (fromId: string, toId: string | null) => {
-      if (settingsRef.current.meId !== fromId) return;
-      setSettings({ ...settingsRef.current, meId: toId });
+      const s = settingsRef.current;
+      const hiddenHit = s.jarHidden.includes(fromId);
+      const meHit = s.meId === fromId;
+      const friendsHit = s.friends.some((f) => f.personId === fromId);
+      if (!hiddenHit && !meHit && !friendsHit) return;
+      const next = { ...s };
+      if (hiddenHit) {
+        const hidden = s.jarHidden.filter((x) => x !== fromId);
+        if (toId && !hidden.includes(toId)) hidden.push(toId);
+        next.jarHidden = hidden;
+      }
+      if (meHit) next.meId = toId;
+      if (friendsHit) {
+        next.friends = toId
+          ? s.friends.map((f) => (f.personId === fromId ? { ...f, personId: toId } : f))
+          : s.friends.filter((f) => f.personId !== fromId);
+      }
+      setSettings(next);
     },
     [setSettings],
   );
@@ -414,22 +430,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const deletePerson = useCallback(
     (id: string) => {
       reassign(id, null);
-      remapHidden(id, null);
-      remapMe(id, null);
+      remapSettingsPerson(id, null);
       setPeople(peopleRef.current.filter((p) => p.id !== id));
     },
-    [reassign, remapHidden, remapMe, setPeople],
+    [reassign, remapSettingsPerson, setPeople],
   );
 
   const mergePeople = useCallback(
     (fromId: string, intoId: string) => {
       if (fromId === intoId) return;
       reassign(fromId, intoId);
-      remapHidden(fromId, intoId);
-      remapMe(fromId, intoId);
+      remapSettingsPerson(fromId, intoId);
       setPeople(peopleRef.current.filter((p) => p.id !== fromId));
     },
-    [reassign, remapHidden, remapMe, setPeople],
+    [reassign, remapSettingsPerson, setPeople],
   );
 
   // ---- entries ------------------------------------------------------------
@@ -513,6 +527,24 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [setSettings],
   );
 
+  const rememberFriend = useCallback(
+    (phoneId: string, name: string, personId: string) => {
+      if (!phoneId || phoneId === settingsRef.current.phoneId) return;
+      const friend = { phoneId, name, personId, lastSeen: Date.now() };
+      const others = settingsRef.current.friends.filter((f) => f.phoneId !== phoneId);
+      setSettings({ ...settingsRef.current, friends: [...others, friend] });
+    },
+    [setSettings],
+  );
+
+  const forgetFriend = useCallback(
+    (phoneId: string) => {
+      const friends = settingsRef.current.friends.filter((f) => f.phoneId !== phoneId);
+      setSettings({ ...settingsRef.current, friends });
+    },
+    [setSettings],
+  );
+
   const exportBackup = useCallback(() => {
     return JSON.stringify({
       app: 'people-jars',
@@ -575,8 +607,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const eraseAll = useCallback(() => {
     setPeople([]);
     setEntries([]);
-    if (settingsRef.current.jarHidden.length || settingsRef.current.meId) {
-      setSettings({ ...settingsRef.current, jarHidden: [], meId: null });
+    const s = settingsRef.current;
+    if (s.jarHidden.length || s.meId || s.friends.length) {
+      setSettings({ ...s, jarHidden: [], meId: null, friends: [] });
     }
   }, [setEntries, setPeople, setSettings]);
 
@@ -630,6 +663,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       unlock,
       lock,
       updateSettings,
+      rememberFriend,
+      forgetFriend,
       exportBackup,
       restoreBackup,
       eraseAll,
@@ -651,6 +686,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       unlock,
       lock,
       updateSettings,
+      rememberFriend,
+      forgetFriend,
       exportBackup,
       restoreBackup,
       eraseAll,

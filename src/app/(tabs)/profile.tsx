@@ -4,6 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Row, ui } from '@/components/SettingsKit';
 import { Avatar, Button, Card, MeTag } from '@/components/ui';
+import { getTransport } from '@/lib/nearby';
 import { useData, useMe } from '@/lib/store';
 import { colors, space } from '@/lib/theme';
 
@@ -12,6 +13,7 @@ export default function ProfileScreen() {
   const { people, peopleById } = useData();
   const { meId } = useMe();
   const me = meId ? peopleById[meId] : undefined;
+  const canShare = !!getTransport();
 
   return (
     <ScrollView contentContainerStyle={ui.content}>
@@ -55,8 +57,21 @@ export default function ProfileScreen() {
       </Card>
 
       <Card style={[ui.card, ui.section]}>
-        <Row icon="paper-plane-outline" label="Share with a friend" hint="Coming soon" disabled />
-        <Row icon="arrow-down-circle-outline" label="Get from a friend" hint="Coming soon" disabled last />
+        <Row
+          icon="paper-plane-outline"
+          label="Share with a friend"
+          hint={canShare ? 'Send notes to a phone nearby' : 'Coming soon'}
+          disabled={!canShare}
+          onPress={() => router.push('/share/send')}
+        />
+        <Row
+          icon="arrow-down-circle-outline"
+          label="Get from a friend"
+          hint={canShare ? 'Let a friend’s phone send you notes' : 'Coming soon'}
+          disabled={!canShare}
+          onPress={() => router.push('/share/receive')}
+          last
+        />
       </Card>
 
       <Card style={[ui.card, ui.section]}>

@@ -50,7 +50,20 @@ export interface Entry {
   explicit: boolean;
   starred: boolean;
   createdAt: number;
-  source: 'manual' | 'import';
+  source: 'manual' | 'import' | 'shared';
+  /** Shared notes: the name of the friend who sent it. */
+  sharedBy?: string;
+}
+
+/** A friend's phone this phone has met (sharing or a party), remembered so matching is automatic next time. */
+export interface Friend {
+  /** Their phone's random id. */
+  phoneId: string;
+  /** The name they go by on their phone (their Me name). */
+  name: string;
+  /** Which of your people they are. */
+  personId: string;
+  lastSeen: number;
 }
 
 export type DateMode = 'now' | 'date' | 'none';
@@ -89,6 +102,9 @@ export interface Settings {
   meId: string | null;
   /** Notes credit you as "Me" and lists tag you. Off: your name everywhere. Your own profile always says Me. */
   showMeAsMe: boolean;
+  /** Random id for this install, so friends' phones recognise it. Made on first start; never in backups. */
+  phoneId: string;
+  friends: Friend[];
   passcodeHash: string | null;
   passcodeSalt: string | null;
   /** How to read ambiguous imported dates: 16/11 (true) or 11/16 (false). */
@@ -120,6 +136,8 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   meId: null,
   showMeAsMe: true,
+  phoneId: '',
+  friends: [],
   passcodeHash: null,
   passcodeSalt: null,
   dayFirst: true,

@@ -136,11 +136,13 @@ export function MeTag({ style }: { style?: StyleProp<ViewStyle> }) {
 }
 
 export function Avatar({ name, color, size = 36 }: { name: string; color: string; size?: number }) {
+  // First letter of the first two words, skipping leading punctuation: "Josh (pretend phone)" → "JP".
   const initials = name
     .split(/\s+/)
+    .map((w) => w.replace(/^[^A-Za-z0-9À-￿]+/, '')[0] ?? '')
     .filter(Boolean)
     .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase() ?? '')
+    .map((c) => c.toUpperCase())
     .join('');
   return (
     <View
