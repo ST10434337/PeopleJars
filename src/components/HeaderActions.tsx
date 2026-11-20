@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import React, { useState } from 'react';
 import { View } from 'react-native';
 
@@ -8,22 +7,20 @@ import { colors } from '@/lib/theme';
 import { PasscodeModal } from './PasscodeModal';
 import { IconButton } from './ui';
 
-/** Lock toggle (only once a passcode exists) and the settings cog. */
+/** The lock toggle, once a passcode exists. (Settings now lives on the Profile tab.) */
 export function HeaderActions() {
   const { hasPasscode, unlocked } = useLock();
   const { lock } = useActions();
   const [asking, setAsking] = useState(false);
+  if (!hasPasscode) return null;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginRight: 10 }}>
-      {hasPasscode ? (
-        <IconButton
-          name={unlocked ? 'lock-open-outline' : 'lock-closed-outline'}
-          color={unlocked ? colors.explicit : colors.ink}
-          label={unlocked ? 'Lock private notes' : 'Unlock private notes'}
-          onPress={() => (unlocked ? lock() : setAsking(true))}
-        />
-      ) : null}
-      <IconButton name="settings-outline" label="Settings" onPress={() => router.push('/settings')} />
+      <IconButton
+        name={unlocked ? 'lock-open-outline' : 'lock-closed-outline'}
+        color={unlocked ? colors.explicit : colors.ink}
+        label={unlocked ? 'Lock private notes' : 'Unlock private notes'}
+        onPress={() => (unlocked ? lock() : setAsking(true))}
+      />
       <PasscodeModal visible={asking} mode="unlock" onClose={() => setAsking(false)} />
     </View>
   );

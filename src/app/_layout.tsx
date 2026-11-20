@@ -23,6 +23,7 @@ function Screens() {
       <Stack screenOptions={screenOptions}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="entry/[id]" options={{ title: 'Edit note' }} />
+        <Stack.Screen name="people" options={{ title: 'People' }} />
         <Stack.Screen name="person/[id]" options={{ title: 'Profile' }} />
         <Stack.Screen name="import" options={{ title: 'Import notes' }} />
         <Stack.Screen name="settings/index" options={{ title: 'Settings' }} />

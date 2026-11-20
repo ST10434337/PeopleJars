@@ -46,11 +46,13 @@ The app icon is drawn by `scripts/make-icons.js`; run `npm run icons` after edit
 | --- | --- |
 | **Jar** | Shake the phone (or tap the jar) for a random note. Swipe or use the arrows between jars: the normal jar, an optional **jokes jar** and **facts jar**, and the **explicit jar** (a corked potion with a skull and crossbones, only while unlocked or when no passcode is set). |
 | **Log** | Add a **quote**, **joke** or **fact** (see below). Date is "just now", a picked date/time, or none; a date in the future gets a heads-up but is allowed. Lines can be moved up and down. Flags: `[E]` explicit, favourite. Optional "Related to" people. |
-| **Search** | Free-text search plus filters: people, day of the week, date range, exact/paraphrase, favourites, `[E]`. Shows how many quotes matched and who said them. |
-| **Stats** | Quotes per month, who said the most, day of week, time of day, exact vs paraphrase. Scope to all time, a year, or a month (tap a bar). |
-| **People** | Everyone you have quoted. Tap for a profile with all their quotes; tap a day on their weekday chart to list only what they said on that day. Rename, recolour, merge two people, or delete. |
+| **Party** | Coming soon: Jar Party, an offline guess-who-said-it game with friends (see `docs/ROADMAP.md`). |
+| **Explore** | A Search / Stats switch at the top. Each half keeps its filters while you switch. **Search:** free-text search plus filters: people, day of the week, date range, exact/paraphrase, favourites, `[E]`. Shows how many quotes matched and who said them. **Stats:** quotes per month, who said the most, day of week, time of day, exact vs paraphrase. Scope to all time, a year, or a month (tap a bar). |
+| **Profile** | You (once **This is me** is set; tap to open your profile), **People**, sharing with friends (coming soon) and **Settings**. |
 
-**Settings** (cog, top right) is a short menu; each row opens its own page: This is me, Passcode lock, Jars, Hidden from the jars, Export and backup, Import, and Erase everything.
+**People** (Profile → People): everyone you have quoted. Tap for a profile with all their quotes; tap a day on their weekday chart to list only what they said on that day. Rename, recolour, merge two people, or delete.
+
+**Settings** (Profile → Settings) is a short menu; each row opens its own page: This is me, Passcode lock, Jars, Hidden from the jars, Export and backup, Import, and Erase everything. The lock button (top right, once a passcode is set) stays in every tab's header.
 
 ### This is me (Settings → This is me)
 
@@ -83,7 +85,7 @@ Pick which person in your jar is you, or type your name to add yourself. Your pr
 - **Fact:** something about one person. Shows on their profile and in search (and in the jars if switched on), but not in Stats.
 - **Related to:** any note can list related people; it then also shows on their profiles.
 
-Editing a note lets you change its type. Turning a quote into a joke turns each line's person into a character of the same name, so placeholder people made for old jokes can then be deleted from the People tab.
+Editing a note lets you change its type. Turning a quote into a joke turns each line's person into a character of the same name, so placeholder people made for old jokes can then be deleted from People (Profile → People).
 
 Notes saved by version 1.0 are read as quotes, so updating keeps everything.
 
@@ -122,11 +124,12 @@ If a passcode is set, exporting asks for it first, because the files include exp
 ## Code map
 
 ```
-src/app/            screens (Expo Router): (tabs)/ index, log, search, stats, people
-                    entry/[id], person/[id], import, settings/ index, passcode, jars, hidden, backup
-src/components/     EntryEditor, EntryCard, PersonPicker, DatePickerModal, Jar, JarArt (potion, faces, bulb),
-                    SettingsKit (settings rows, passcode guard), PasscodeModal, FutureTag, charts, ui
-src/lib/            store.tsx (state, split into data / settings / lock / actions contexts),
+src/app/            screens (Expo Router): (tabs)/ index, log, party, explore, profile
+                    people, entry/[id], person/[id], import, settings/ index, me, passcode, jars, hidden, backup
+src/components/     SearchView + StatsView (the two halves of Explore), EntryEditor, EntryCard, PersonPicker,
+                    DatePickerModal, Jar, JarArt (potion, faces, bulb), SettingsKit (settings rows, passcode guard),
+                    PasscodeModal, FutureTag, charts, ui
+src/lib/            store.tsx (state, split into data / settings / lock / me / actions contexts), me.ts ("Me" names),
                     db.ts (SQLite) + db.web.ts + legacyStorage.ts, jars.ts (what goes in each jar),
                     parseImport.ts, query.ts, dates.ts, types.ts, theme.ts
 ```

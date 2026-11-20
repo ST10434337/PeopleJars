@@ -22,7 +22,8 @@ const UNIT: Record<What, [string, string]> = {
   joke: ['joke', 'jokes'],
 };
 
-export default function StatsScreen() {
+/** The Stats half of the Explore tab. */
+export function StatsView() {
   const { entries, peopleById, hiddenCount } = useData();
   const listName = useListName();
   const today = new Date();

@@ -23,7 +23,8 @@ const TYPE_CHIPS: { value: EntryType; label: string }[] = [
   { value: 'fact', label: 'Facts' },
 ];
 
-export default function SearchScreen() {
+/** The Search half of the Explore tab: free text plus filters, with who said what. */
+export function SearchView() {
   const { entries, peopleById, hiddenCount } = useData();
   const listName = useListName();
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);

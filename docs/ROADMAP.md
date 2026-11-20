@@ -56,7 +56,7 @@ How to use this file:
 | | Step | Testable in Expo Go? |
 | --- | --- | --- |
 | [x] | 1. [Me](#1-me) | Yes |
-| [ ] | 2. [Tab bar and Profile](#2-tab-bar-and-profile) | Yes |
+| [x] | 2. [Tab bar and Profile](#2-tab-bar-and-profile) | Yes |
 | [ ] | 3. [Shared pieces](#3-shared-pieces) and [Share with a friend](#4-share-with-a-friend), on the pretend connection | Yes |
 | [ ] | 4. Development build and the real Nearby connection: Share works between two phones | No, needs a dev build |
 | [ ] | 5. [Jar Party](#5-jar-party) on one phone with pretend players, to prove it's fun | Yes |
@@ -94,11 +94,11 @@ How to use this file:
 
 **Jar · Log · Party · Explore · Profile**, with Party in the middle.
 
-- **Explore** is Search and Stats in one tab, with a Search | Stats switch at the top. Later, Stats can show the stats for whatever you searched.
+- **Explore** is Search and Stats in one tab, with a Search | Stats switch at the top. Each half keeps its state while you switch. Later, Stats can show the stats for whatever you searched.
 - **Profile** holds:
-  - You: your Me name (tap to change).
-  - **People**: the people list, then a person's page (with a back button).
-  - **Share with a friend** and **Get from a friend**.
+  - **You:** your Me name. Tap it to open your profile; **Change** goes to This is me. If Me isn't set, a "Who are you?" row goes there instead.
+  - **People**: the people list (now its own page with a back button), then a person's page.
+  - **Share with a friend** and **Get from a friend**, greyed out as "Coming soon" until step 3.
   - **Settings**, moved here from the header cog. The lock button stays in the header.
   - Later: your own stats.
 - **Party** shows a "coming soon" placeholder until step 5.
