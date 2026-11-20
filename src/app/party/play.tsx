@@ -4,13 +4,12 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { NoteBody } from '@/components/EntryCard';
-import { GuessList, Leaderboard, QuestionCard } from '@/components/party/PartyKit';
+import { GuessList, Leaderboard, PartyBanner, QuestionCard } from '@/components/party/PartyKit';
 import { WordPicker } from '@/components/party/WordPicker';
 import { Avatar, Button, Card, EmptyState, Segmented } from '@/components/ui';
 import { confirm } from '@/lib/confirm';
 import { formatWhen } from '@/lib/dates';
-import type { PartyHost } from '@/lib/party/host';
-import { endParty, useParty, usePartyView } from '@/lib/party/session';
+import { endParty, PartySession, useParty, usePartyView } from '@/lib/party/session';
 import type { GuessOption, PartyView } from '@/lib/party/types';
 import { answerOf, maskQuestion } from '@/lib/party/words';
 import { useSettings } from '@/lib/store';
@@ -59,6 +58,7 @@ export default function PlayScreen() {
   return (
     <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <Stack.Screen options={{ title: view.name }} />
+      <PartyBanner party={party} />
       {t ? (
         <Text style={styles.turn}>
           Turn {t.turn} of {t.turns} · {t.iAmReader ? 'You’re reading' : `${t.readerName} is reading`} · note {t.note} of {t.of}
@@ -83,8 +83,8 @@ export default function PlayScreen() {
   );
 }
 
-function Game({ party, view, me }: { party: PartyHost; view: PartyView; me: string }) {
-  const act = (a: Parameters<PartyHost['act']>[1]) => party.act(me, a).catch(() => {});
+function Game({ party, view, me }: { party: PartySession; view: PartyView; me: string }) {
+  const act = (a: Parameters<PartySession['act']>[1]) => party.act(me, a).catch(() => {});
   const t = view.turn;
   if (!t) return null;
 
@@ -155,10 +155,17 @@ function Game({ party, view, me }: { party: PartyHost; view: PartyView; me: stri
     );
   }
   if (view.stage === 'revealed' && view.reveal) {
+    const readerAway = !!view.players.find((p) => p.id === t.readerId)?.away;
     return (
       <View style={{ gap: space.md }}>
         <RevealCard view={view} />
-        <Text style={styles.sub}>Waiting for {t.readerName} to carry on…</Text>
+        {readerAway && view.isHost ? (
+          <Button label={`Carry on for ${t.readerName}`} icon="arrow-forward" onPress={() => act({ t: 'next' })} />
+        ) : (
+          <Text style={styles.sub}>
+            {readerAway ? `${t.readerName}’s phone dropped out. Waiting for the host to carry on…` : `Waiting for ${t.readerName} to carry on…`}
+          </Text>
+        )}
       </View>
     );
   }
@@ -166,7 +173,7 @@ function Game({ party, view, me }: { party: PartyHost; view: PartyView; me: stri
 }
 
 /** The reader picks the question line, hides words, previews, and locks it in (or skips the note). */
-function Prepare({ view, onAct }: { view: PartyView; onAct: (a: Parameters<PartyHost['act']>[1]) => void }) {
+function Prepare({ view, onAct }: { view: PartyView; onAct: (a: Parameters<PartySession['act']>[1]) => void }) {
   const d = view.draft!;
   const note = d.note;
   const [askLineId, setAskLineId] = useState(d.askLineId);
@@ -312,7 +319,7 @@ function History({ view }: { view: PartyView }) {
   );
 }
 
-function Finished({ party, view, me }: { party: PartyHost; view: PartyView; me: string }) {
+function Finished({ party, view, me }: { party: PartySession; view: PartyView; me: string }) {
   const top = Math.max(...view.players.map((p) => p.score));
   const winners = view.players.filter((p) => p.score === top);
   const leave = async () => {

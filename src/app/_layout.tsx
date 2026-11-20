@@ -30,6 +30,7 @@ function Screens() {
         <Stack.Screen name="share/send" options={{ title: 'Share with a friend' }} />
         <Stack.Screen name="share/receive" options={{ title: 'Get from a friend' }} />
         <Stack.Screen name="settings/friends" options={{ title: 'Friends’ phones' }} />
+        <Stack.Screen name="party/join" options={{ title: 'Join a party' }} />
         <Stack.Screen name="party/lobby" options={{ title: 'Lobby' }} />
         <Stack.Screen name="party/add" options={{ title: 'Add notes' }} />
         <Stack.Screen name="party/play" options={{ title: 'Jar Party' }} />

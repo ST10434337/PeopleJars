@@ -68,7 +68,7 @@ How to use this file:
 | [x] | 3. [Shared pieces](#3-shared-pieces) and [Share with a friend](#4-share-with-a-friend), on the pretend connection | Yes |
 | [x] | 4. Development build and the real Nearby connection: Share works between two phones. **Tested on a phone and a tablet (Galaxy A35, Android API 37), 2026-11-20** ([how](#testing-sharing-on-two-phones)) | No, needs the installed app |
 | [x] | 5. [Jar Party](#5-jar-party) on one phone with pretend players, to prove it's fun. **Built; a full game played in the web preview** | Yes |
-| [ ] | 6. Jar Party over Nearby on real phones | No, needs a dev build |
+| [ ] | 6. Jar Party over Nearby on real phones. **Built; a whole game joined as a player through the pretend party in the web preview. Waiting on a test with real devices** ([how](#testing-a-party-on-real-devices)) | No, needs the installed app |
 | [ ] | 7. Polish: see [Later](#later) | Mixed |
 
 ---
@@ -301,6 +301,16 @@ The reader is the next one in the shuffled order.
 - **Step 5:** a full game runs on one phone against pretend players, from lobby to final leaderboard.
   - **Status:** done. Played through in the web preview with two pretend players (lobby, adding and matching notes, 9 notes over 3 turns, drawing, skipping, choosing the line, hiding words, guessing right and wrong, reveals, a tied leaderboard, Play again, ending the party). Not yet played on a phone.
 - **Step 6:** three or more real phones finish a game with internet switched off.
+  - **Status:** built.
+  - **Tested in the web preview through the pretend party** (a pretend host and two pretend players on this phone, joined over the in-memory air with the real join protocol and message limits):
+    - A wrong code refused; joining with the right one.
+    - Adding 50 notes, sent in parts.
+    - "Play without adding notes".
+    - The pretend host starting the game.
+    - Guessing as a remote player, and a whole reading turn as a remote reader.
+    - All 12 notes, final scores and history, then Leave.
+    - Hosting still works.
+  - **Not yet:** real devices, and dropping out / rejoining.
 
 **How step 5 is built:**
 
@@ -313,7 +323,39 @@ The reader is the next one in the shuffled order.
 | Pretend players and their notes | `src/lib/party/bots.ts` |
 | The one party this phone is in, and hooks for screens | `src/lib/party/session.ts` |
 | Screens | `src/app/(tabs)/party.tsx`, `src/app/party/lobby.tsx`, `add.tsx`, `play.tsx` |
-| Pieces | `src/components/party/PartyKit.tsx` (question card, guess list, leaderboard, choice sheet), `WordPicker.tsx` |
+| Pieces | `src/components/party/PartyKit.tsx` (question card, guess list, leaderboard, choice sheet, connection banner), `WordPicker.tsx` |
+| **Step 6:** messages, splitting big ones | `src/lib/party/protocol.ts` |
+| **Step 6:** the host phone's side (lobby visible, code check, per-player views) | `src/lib/party/link.ts` |
+| **Step 6:** a player's phone (find, join, rejoin) | `src/lib/party/client.ts` |
+| **Step 6:** host or player, one interface for screens | `src/lib/party/session.ts` |
+| **Step 6:** the pretend party to join, and the in-memory air | `src/lib/party/pretendParty.ts`, `src/lib/nearby/air.ts` |
+| **Step 6:** Join screen | `src/app/party/join.tsx` |
+
+**Decisions made in step 6:**
+
+- **The host owns the game.** The host phone runs the game and every other phone is a screen. Players send what they do (`join`, `act`, `contribute`, `leave`), and the host sends each player only their own view: guessers get the blanked question, and only the reader gets the whole note. History is sent as additions, not every time. Any message over 7,000 characters is split into parts.
+- **Joining:** the lobby shows up nearby as `party:<name>` (Share uses `share:`, so the two never mix). The host accepts any party connection, but only lets a phone in with the right code and app version. Players join with their Me name; a name already taken gets a number ("Sam 2"), instead of asking for another name as first planned.
+- **Dropping out:**
+  - **In the lobby,** leaving takes your notes with you.
+  - **In a game,** a dropped phone is marked "away": it keeps its score, and guesses don't wait for it.
+  - **If the reader drops out** while choosing, their turn passes on and the note goes back in the pool. If they drop out mid-question, it reveals, and the host gets "Carry on for …".
+  - **Rejoining** from the same phone puts the player straight back in, and players see "Lost the connection" with a Rejoin button.
+- **The host ending the party** sends everyone "The host ended the party".
+- **The screen stays awake for the whole party** (`expo-keep-awake`), switched on when you host or join and off when the party ends. It isn't done per screen: on the web, per-screen keep-awake threw when the lobby changed to the game.
+- **Share is unavailable during a party.** Both use the same Nearby radio, and Share hanging up would cut the party off, so the share screens don't touch Nearby while a party is on.
+- **The pretend party** ("Josh's party", code 123456) is in development builds without Nearby (Expo Go, the web preview). Its pretend host waits for a real player before starting. It has its own database file, `pretend-party.db`.
+
+### Testing a party on real devices
+
+1. `npm run apk`, then install `PeopleJars.apk` on every device. Set **This is me** on each.
+2. **Host (phone A):** Party → **Host a party**. Allow Nearby devices. The lobby shows a 6-digit code. Add notes (or "Play without adding notes"); add pretend players too if you like.
+3. **Player (phone B, C…):** Party → **Join a party**. Allow Nearby devices, tap the host's party, type the code. Add notes or play without.
+4. **Host:** **Start the game** once everyone is ready. Play a few turns, including one where a player's phone is the reader.
+
+Also worth trying:
+- Switching one player's screen off for a minute, then **Rejoin**.
+- The host tapping **End the party** mid-game.
+- A wrong code.
 
 **Decisions made while building it:**
 
@@ -326,7 +368,7 @@ The reader is the next one in the shuffled order.
 
 **Still to do (step 6 or polish):**
 
-- Keep the screen awake during a party.
+- ~~Keep the screen awake during a party.~~ Done in step 6.
 - Same-name "not here" people from different players are never merged automatically, but nothing yet asks whether they're the same person.
 
 ---

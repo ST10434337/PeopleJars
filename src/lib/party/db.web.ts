@@ -8,9 +8,12 @@ import type { PoolNote } from './types';
 
 export type { PartyDb } from './db';
 
-export async function deleteLeftoverPartyDb(): Promise<void> {}
+export const PARTY_DB = 'party.db';
+export const PRETEND_PARTY_DB = 'pretend-party.db';
 
-export async function openPartyDb(): Promise<PartyDb> {
+export async function deleteLeftoverPartyDb(_name?: string): Promise<void> {}
+
+export async function openPartyDb(_name?: string): Promise<PartyDb> {
   const pool = new Map<string, { note: PoolNote; used: boolean }>();
   return {
     async addNotes(notes) {

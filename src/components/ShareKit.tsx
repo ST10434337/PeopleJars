@@ -4,6 +4,7 @@ import React from 'react';
 import { ActivityIndicator, Linking, StyleSheet, Text, View } from 'react-native';
 
 import type { Transport } from '@/lib/nearby';
+import { useParty } from '@/lib/party/session';
 import { colors, radius, space } from '@/lib/theme';
 
 import { Button, Card, EmptyState } from './ui';
@@ -47,6 +48,18 @@ export function Waiting({ title, body, onCancel }: { title: string; body?: strin
 
 /** Sharing needs to know who you are (your name goes to your friend), and a connection. */
 export function ShareGate({ hasMe, transport }: { hasMe: boolean; transport: Transport | null }) {
+  // Sharing and a party use the same radio: sharing would cut the party off.
+  const party = useParty();
+  if (party) {
+    return (
+      <EmptyState
+        icon="sparkles-outline"
+        title="You’re in a party"
+        body="Sharing and a party can’t use Nearby at the same time. Leave or end the party first.">
+        <Button label="Party tab" onPress={() => router.replace('/party')} />
+      </EmptyState>
+    );
+  }
   if (!transport) {
     return (
       <EmptyState

@@ -5,7 +5,8 @@ import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Button, Card, EmptyState } from '@/components/ui';
 import { confirm, notify } from '@/lib/confirm';
-import { endParty, hostParty, usePartyView } from '@/lib/party/session';
+import { getTransport } from '@/lib/nearby';
+import { endParty, hostParty, joinTransport, useParty, usePartyView } from '@/lib/party/session';
 import { useData, useMe, useSettings } from '@/lib/store';
 import { colors, radius, space } from '@/lib/theme';
 
@@ -20,7 +21,11 @@ export default function PartyScreen() {
   const { phoneId } = useSettings();
   const me = meId ? peopleById[meId] : undefined;
   const view = usePartyView(phoneId);
+  const party = useParty();
   const [name, setName] = useState('');
+  // Real Nearby: friends' phones. Development without it: the pretend party to join.
+  const [nearby] = useState(() => getTransport()?.kind === 'nearby');
+  const [canJoin] = useState(() => !!joinTransport());
   const [busy, setBusy] = useState(false);
 
   if (!me) {
@@ -46,7 +51,8 @@ export default function PartyScreen() {
     }
   };
 
-  if (view) {
+  if (view && party) {
+    const isPlayer = party.role === 'player';
     const where = view.phase === 'lobby' ? 'In the lobby' : view.phase === 'playing' ? 'Playing now' : 'Finished';
     return (
       <ScrollView contentContainerStyle={styles.content}>
@@ -62,13 +68,17 @@ export default function PartyScreen() {
             onPress={() => router.push(view.phase === 'lobby' ? '/party/lobby' : '/party/play')}
           />
           <Button
-            label="End the party"
+            label={isPlayer ? 'Leave the party' : 'End the party'}
             variant="ghost"
             small
             onPress={() =>
-              confirm('End the party?', 'The game stops and everything added to it is deleted from this phone.', 'End', () => {
-                endParty().catch(() => {});
-              })
+              isPlayer
+                ? confirm('Leave the party?', 'You can rejoin while it’s in the lobby.', 'Leave', () => {
+                    endParty().catch(() => {});
+                  })
+                : confirm('End the party?', 'The game stops for everyone and everything added to it is deleted.', 'End', () => {
+                    endParty().catch(() => {});
+                  })
             }
           />
         </Card>
@@ -100,13 +110,22 @@ export default function PartyScreen() {
         />
         <Button label={busy ? 'Starting…' : 'Host a party'} icon="sparkles-outline" disabled={busy} onPress={host} />
         <Text style={styles.hint}>
-          For now you play against pretend players on this phone. Friends joining from their own phones comes next.
+          {nearby
+            ? 'Friends join from their own phones with your party code (no internet needed). You can add pretend players too.'
+            : 'This build can’t reach friends’ phones (Expo Go or a browser), so you play against pretend players.'}
         </Text>
       </Card>
 
-      <Card style={{ gap: space.sm, opacity: 0.55 }}>
+      <Card style={[{ gap: space.md }, !canJoin && { opacity: 0.55 }]}>
         <Text style={styles.cardTitle}>Join a party</Text>
-        <Text style={styles.hint}>Coming soon: join a friend’s party from your phone, no internet needed.</Text>
+        <Text style={styles.hint}>
+          {!canJoin
+            ? 'Joining needs the installed app.'
+            : nearby
+              ? 'Find a friend’s party nearby and type the code from their screen.'
+              : 'Testing mode: join a pretend party (“Josh’s party”) hosted on this phone.'}
+        </Text>
+        {canJoin ? <Button label="Join a party" icon="enter-outline" variant="secondary" onPress={() => router.push('/party/join')} /> : null}
       </Card>
     </ScrollView>
   );

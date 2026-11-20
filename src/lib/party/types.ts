@@ -28,6 +28,8 @@ export interface Player {
   isHost: boolean;
   /** A pretend player, played by this phone. */
   isBot: boolean;
+  /** Their phone dropped out. They can rejoin and keep their score; the game doesn't wait for them. */
+  away: boolean;
   ready: boolean;
   /** Notes they put in the pool. */
   notes: number;
@@ -232,4 +234,6 @@ export interface PartyView {
     right: boolean | null;
   }[];
   poolLeft: number;
+  /** Your earlier picks not yet played (pre-ticked when you add notes again). */
+  myPicks: string[];
 }

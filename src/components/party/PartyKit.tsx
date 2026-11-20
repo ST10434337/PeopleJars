@@ -3,6 +3,7 @@ import React, { useMemo, useState } from 'react';
 import {
   FlatList,
   KeyboardAvoidingView,
+  Linking,
   Modal,
   Pressable,
   StyleProp,
@@ -14,12 +15,15 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { router } from 'expo-router';
+
+import { endParty, PartySession } from '@/lib/party/session';
 import { BLANK, QUESTION_TITLE } from '@/lib/party/words';
 import type { GuessOption, MaskedQuestion, Player } from '@/lib/party/types';
 import { colors, radius, space } from '@/lib/theme';
 
 import { quoted, RevealButton } from '../EntryCard';
-import { Avatar, Card } from '../ui';
+import { Avatar, Button, Card } from '../ui';
 
 /** A small label: "you", "host", "pretend", "not here". */
 export function Tag({ label, tone = 'plain' }: { label: string; tone?: 'plain' | 'accent' | 'blue' }) {
@@ -145,6 +149,64 @@ export function GuessList({
   );
 }
 
+/**
+ * What's wrong with the connection, if anything. Host: friends can't join
+ * (Nearby didn't start). Player: the host's phone dropped out, or ended the party.
+ */
+export function PartyBanner({ party }: { party: PartySession }) {
+  const leave = () => {
+    endParty().catch(() => {});
+    router.replace('/party');
+  };
+  if (party.role === 'host' && party.problem) {
+    return (
+      <Card style={styles.bannerCard}>
+        <Text style={styles.bannerTitle}>Friends can’t join yet</Text>
+        <Text style={styles.bannerBody}>{party.problem.body}</Text>
+        <Text style={styles.bannerDetail} selectable>
+          Details: {party.problem.detail}
+        </Text>
+        <View style={styles.bannerRow}>
+          {party.problem.openSettings ? (
+            <Button label="Open settings" variant="ghost" small onPress={() => Linking.openSettings().catch(() => {})} />
+          ) : null}
+          <Button label="Try again" small onPress={() => party.retry().catch(() => {})} />
+        </View>
+      </Card>
+    );
+  }
+  if (party.role === 'player' && party.status === 'lost') {
+    return (
+      <Card style={styles.bannerCard}>
+        <Text style={styles.bannerTitle}>Lost the connection to the host</Text>
+        <Text style={styles.bannerBody}>Keep the phones close. Rejoining keeps your score.</Text>
+        <View style={styles.bannerRow}>
+          <Button label="Leave" variant="ghost" small onPress={leave} />
+          <Button label="Rejoin" small icon="refresh" onPress={() => party.retry().catch(() => {})} />
+        </View>
+      </Card>
+    );
+  }
+  if (party.role === 'player' && party.status === 'rejoining') {
+    return (
+      <Card style={styles.bannerCard}>
+        <Text style={styles.bannerTitle}>Rejoining…</Text>
+        <Text style={styles.bannerBody}>Looking for the host’s phone.</Text>
+      </Card>
+    );
+  }
+  if (party.role === 'player' && party.status === 'ended') {
+    return (
+      <Card style={styles.bannerCard}>
+        <Text style={styles.bannerTitle}>The host ended the party</Text>
+        <Text style={styles.bannerBody}>Everything from it has gone from this phone.</Text>
+        <Button label="OK" small onPress={leave} />
+      </Card>
+    );
+  }
+  return null;
+}
+
 /** Players by score. Ties share a place. */
 export function Leaderboard({ players, me }: { players: Player[]; me: string }) {
   const sorted = [...players].sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
@@ -163,6 +225,7 @@ export function Leaderboard({ players, me }: { players: Player[]; me: string }) 
             </Text>
             {p.id === me ? <Tag label="you" /> : null}
             {p.isBot ? <Tag label="pretend" tone="blue" /> : null}
+            {p.away ? <Tag label="away" /> : null}
             <Text style={styles.score}>{p.score}</Text>
           </View>
         );
@@ -234,6 +297,11 @@ export function ChoiceSheet({
 
 const styles = StyleSheet.create({
   tag: { borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 2 },
+  bannerCard: { gap: space.sm, borderColor: colors.explicit, backgroundColor: colors.explicitSoft },
+  bannerTitle: { fontSize: 16, fontWeight: '800', color: colors.ink },
+  bannerBody: { fontSize: 13.5, color: colors.sub, lineHeight: 19 },
+  bannerDetail: { fontSize: 11.5, color: colors.faint },
+  bannerRow: { flexDirection: 'row', gap: space.sm },
   tagText: { fontSize: 11.5, fontWeight: '800', letterSpacing: 0.3 },
   blank: { color: colors.accent, fontWeight: '800' },
   kicker: { fontSize: 11.5, fontWeight: '800', letterSpacing: 0.6, color: colors.sub },

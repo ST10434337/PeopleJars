@@ -9,7 +9,9 @@ import * as SQLite from 'expo-sqlite';
 
 import type { PoolNote } from './types';
 
-const NAME = 'party.db';
+/** Your party, and the pretend party you can join for testing (both deleted when they end). */
+export const PARTY_DB = 'party.db';
+export const PRETEND_PARTY_DB = 'pretend-party.db';
 
 export interface PartyDb {
   addNotes(notes: PoolNote[]): Promise<void>;
@@ -26,18 +28,18 @@ export interface PartyDb {
   destroy(): Promise<void>;
 }
 
-/** Deletes a party file left behind by a crash or a killed app. Safe to call any time no party is open. */
-export async function deleteLeftoverPartyDb(): Promise<void> {
+/** Deletes a party file left behind by a crash or a killed app. Safe to call any time that party isn't open. */
+export async function deleteLeftoverPartyDb(name: string = PARTY_DB): Promise<void> {
   try {
-    await SQLite.deleteDatabaseAsync(NAME);
+    await SQLite.deleteDatabaseAsync(name);
   } catch {
     // No file: nothing to clean up.
   }
 }
 
-export async function openPartyDb(): Promise<PartyDb> {
-  await deleteLeftoverPartyDb();
-  const db = await SQLite.openDatabaseAsync(NAME);
+export async function openPartyDb(name: string = PARTY_DB): Promise<PartyDb> {
+  await deleteLeftoverPartyDb(name);
+  const db = await SQLite.openDatabaseAsync(name);
   await db.execAsync(`
     PRAGMA journal_mode = WAL;
     CREATE TABLE IF NOT EXISTS pool (
@@ -100,7 +102,7 @@ export async function openPartyDb(): Promise<PartyDb> {
       try {
         await db.closeAsync();
       } finally {
-        await deleteLeftoverPartyDb();
+        await deleteLeftoverPartyDb(name);
       }
     },
   };

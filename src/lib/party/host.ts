@@ -68,14 +68,25 @@ export class PartyHost {
     private db: PartyDb,
     name: string,
     host: { id: string; name: string },
+    opts: { hostIsBot?: boolean; code?: string },
   ) {
     this.state = {
       name,
-      code: sixDigits(),
+      code: opts.code ?? sixDigits(),
       hostId: host.id,
       settings: { ...DEFAULT_PARTY_SETTINGS },
       players: [
-        { id: host.id, name: host.name, isHost: true, isBot: false, ready: false, notes: 0, score: 0, color: personColors[0] },
+        {
+          id: host.id,
+          name: host.name,
+          isHost: true,
+          isBot: !!opts.hostIsBot,
+          away: false,
+          ready: false,
+          notes: 0,
+          score: 0,
+          color: personColors[0],
+        },
       ],
       notHere: [],
       phase: 'lobby',
@@ -90,8 +101,13 @@ export class PartyHost {
     };
   }
 
-  static async create(name: string, host: { id: string; name: string }): Promise<PartyHost> {
-    return new PartyHost(await openPartyDb(), name, host);
+  /** hostIsBot: the host is a pretend player too (the pretend party you can join). */
+  static async create(
+    name: string,
+    host: { id: string; name: string },
+    opts: { hostIsBot?: boolean; code?: string; dbName?: string } = {},
+  ): Promise<PartyHost> {
+    return new PartyHost(await openPartyDb(opts.dbName), name, host, opts);
   }
 
   // ---------------------------------------------------------------- plumbing
@@ -105,6 +121,12 @@ export class PartyHost {
 
   get raw(): PartyState {
     return this.state;
+  }
+
+  /** Tell screens to look again (something outside the game changed, e.g. Nearby started). */
+  touch() {
+    this.version++;
+    for (const fn of [...this.listeners]) fn();
   }
 
   private changed() {
@@ -176,6 +198,7 @@ export class PartyHost {
         name,
         isHost: false,
         isBot: true,
+        away: false,
         ready: false,
         notes: 0,
         score: 0,
@@ -186,15 +209,109 @@ export class PartyHost {
   }
 
   removeBot(id: string): Promise<void> {
+    return this.player(id)?.isBot ? this.removePlayer(id) : Promise.resolve();
+  }
+
+  /** Takes a player and their notes out (lobby only; in a game, see setAway). */
+  removePlayer(id: string): Promise<void> {
     return this.enqueue(async () => {
       const p = this.player(id);
-      if (!p?.isBot || this.state.phase !== 'lobby') return;
+      if (!p || p.isHost || this.state.phase !== 'lobby') return;
       await this.db.removeContributor(id);
       this.refs.delete(id);
       this.state.players = this.state.players.filter((x) => x.id !== id);
       this.state.notHere = this.state.notHere.filter((x) => x.addedBy !== id);
       this.changed();
     });
+  }
+
+  hasPlayer(id: string): boolean {
+    return !!this.player(id);
+  }
+
+  /**
+   * A friend's phone joining. New players can only join in the lobby; someone
+   * already in the game (same phone id) can always come back. Names are made
+   * unique ("Sam 2").
+   */
+  addRemote(id: string, name: string): 'ok' | 'started' | 'full' {
+    const s = this.state;
+    const known = this.player(id);
+    if (known) {
+      if (known.away) this.setAwayNow(id, false);
+      return 'ok';
+    }
+    if (s.phase !== 'lobby') return 'started';
+    if (s.players.length >= MAX_PLAYERS) return 'full';
+    const clean = name.trim().replace(/\s+/g, ' ').slice(0, 40) || 'Friend';
+    const taken = new Set(s.players.map((p) => p.name.toLowerCase()));
+    let unique = clean;
+    for (let n = 2; taken.has(unique.toLowerCase()); n++) unique = `${clean} ${n}`;
+    s.players = [
+      ...s.players,
+      {
+        id,
+        name: unique,
+        isHost: false,
+        isBot: false,
+        away: false,
+        ready: false,
+        notes: 0,
+        score: 0,
+        color: personColors[s.players.length % personColors.length],
+      },
+    ];
+    this.changed();
+    return 'ok';
+  }
+
+  /** A friend's phone dropped out (or came back). */
+  setAway(id: string, away: boolean): Promise<void> {
+    return this.enqueue(async () => {
+      if (this.state.phase === 'lobby' && away) {
+        // In the lobby, leaving just means leaving: their notes go with them.
+        const p = this.player(id);
+        if (!p || p.isHost) return;
+        await this.db.removeContributor(id);
+        this.refs.delete(id);
+        this.state.players = this.state.players.filter((x) => x.id !== id);
+        this.state.notHere = this.state.notHere.filter((x) => x.addedBy !== id);
+        this.changed();
+        return;
+      }
+      this.setAwayNow(id, away);
+    });
+  }
+
+  private setAwayNow(id: string, away: boolean) {
+    const s = this.state;
+    if (!this.player(id)) return;
+    s.players = s.players.map((p) => (p.id === id ? { ...p, away } : p));
+    if (away && s.phase === 'playing') {
+      const reader = this.reader();
+      const q = s.question;
+      if (reader?.id === id && (s.stage === 'draw' || s.stage === 'preparing')) {
+        // Their turn passes to the next reader. A note they were preparing goes back in the pool.
+        s.question = null;
+        s.stage = 'draw';
+        s.turn++;
+        s.inTurn = 0;
+        if (s.turn >= s.order.length || s.poolLeft <= 0) s.phase = 'ended';
+      } else if (reader?.id === id && s.stage === 'guessing') {
+        this.revealNow(); // everyone sees the answer; the host carries on from there
+      } else if (q && s.stage === 'guessing' && this.allGuessed()) {
+        this.revealNow();
+      }
+    }
+    this.changed();
+  }
+
+  /** Everyone who should guess (not the reader, not away) has. */
+  private allGuessed(): boolean {
+    const q = this.state.question;
+    const reader = this.reader();
+    if (!q) return false;
+    return this.state.players.filter((p) => p.id !== reader?.id && !p.away).every((p) => q.guesses[p.id]);
   }
 
   /** This player's previous picks that haven't been played, for pre-ticking (Play again). */
@@ -281,6 +398,8 @@ export class PartyHost {
     if (!me) return;
     const isHost = playerId === s.hostId;
     const isReader = s.phase === 'playing' && this.reader()?.id === playerId;
+    // When the reader's phone has dropped out, the host carries on for them (reveal, next).
+    const canRead = isReader || (isHost && s.phase === 'playing' && !!this.reader()?.away);
 
     switch (a.t) {
       case 'settings': {
@@ -390,17 +509,16 @@ export class PartyHost {
         const valid = this.player(a.personId) || s.notHere.some((x) => x.id === a.personId);
         if (!valid) return;
         q.guesses = { ...q.guesses, [playerId]: a.personId };
-        const guessers = s.players.filter((p) => p.id !== this.reader()?.id);
-        if (guessers.every((p) => q.guesses[p.id])) this.revealNow();
+        if (this.allGuessed()) this.revealNow();
         break;
       }
       case 'reveal': {
-        if (!isReader || s.stage !== 'guessing') return;
+        if (!canRead || s.stage !== 'guessing') return;
         this.revealNow();
         break;
       }
       case 'next': {
-        if (!isReader || s.stage !== 'revealed') return;
+        if (!canRead || s.stage !== 'revealed') return;
         s.inTurn++;
         if (s.inTurn >= s.settings.perRound) {
           s.turn++;
@@ -486,6 +604,13 @@ export class PartyHost {
     if (!bots.length) return;
 
     if (s.phase === 'lobby') {
+      // A pretend host (the pretend party) starts once a real player has joined and everyone is ready.
+      const host = this.player(s.hostId);
+      const total = s.players.reduce((n, p) => n + p.notes, 0);
+      const someoneReal = s.players.some((p) => !p.isBot);
+      if (host?.isBot && someoneReal && s.players.length >= MIN_PLAYERS && s.players.every((p) => p.ready) && total > 0) {
+        this.later(`start:${s.players.length}:${total}`, 2500, () => this.act(host.id, { t: 'start' }).catch(() => {}));
+      }
       for (const bot of bots) {
         if (!bot.ready) {
           this.later(`add:${bot.id}`, 500 + Math.random() * 700, () => {
@@ -550,7 +675,7 @@ export class PartyHost {
       ...s.notHere.map((x) => this.option(x.id)).sort((a, b) => a.name.localeCompare(b.name)),
     ];
     const mentioned = new Set([...this.refs.values()].flatMap((set) => [...set]));
-    const guessers = reader ? s.players.filter((p) => p.id !== reader.id) : [];
+    const guessers = reader ? s.players.filter((p) => p.id !== reader.id && !p.away) : [];
     const showQuestion = q && (s.stage === 'guessing' || s.stage === 'revealed');
 
     return {
@@ -618,6 +743,7 @@ export class PartyHost {
         right: h.readerId === me ? null : h.guesses[me] === h.answer,
       })),
       poolLeft: s.poolLeft,
+      myPicks: this.lastPicks(me),
     };
   }
 

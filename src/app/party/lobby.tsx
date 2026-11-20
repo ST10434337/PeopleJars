@@ -3,7 +3,7 @@ import { router, Stack } from 'expo-router';
 import React, { useEffect } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { Tag } from '@/components/party/PartyKit';
+import { PartyBanner, Tag } from '@/components/party/PartyKit';
 import { StepButton, SwitchRow, ui } from '@/components/SettingsKit';
 import { Avatar, Button, Card, EmptyState, SectionTitle } from '@/components/ui';
 import { useParty, usePartyView } from '@/lib/party/session';
@@ -50,11 +50,16 @@ export default function LobbyScreen() {
   return (
     <ScrollView contentContainerStyle={styles.content}>
       <Stack.Screen options={{ title: view.name }} />
+      <PartyBanner party={party} />
 
       <Card style={{ alignItems: 'center', gap: 4 }}>
         <Text style={styles.codeLabel}>PARTY CODE</Text>
         <Text style={styles.code}>{`${view.code.slice(0, 3)} ${view.code.slice(3)}`}</Text>
-        <Text style={styles.hint}>Friends will use this to join from their phones (coming soon).</Text>
+        <Text style={styles.hint}>
+          {view.isHost
+            ? 'Friends open Party → Join a party, pick this one and type this code.'
+            : 'You’re in. Waiting for the host to start.'}
+        </Text>
       </Card>
 
       <View>
@@ -71,6 +76,7 @@ export default function LobbyScreen() {
                   {p.id === phoneId ? <Tag label="you" /> : null}
                   {p.isHost ? <Tag label="host" tone="accent" /> : null}
                   {p.isBot ? <Tag label="pretend" tone="blue" /> : null}
+                  {p.away ? <Tag label="away" /> : null}
                 </View>
                 <Text style={styles.status}>
                   {p.ready ? `Ready · ${plural(p.notes, 'note', 'notes')}` : 'Adding notes…'}

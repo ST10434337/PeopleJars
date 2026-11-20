@@ -13,6 +13,7 @@ import { formatWhen } from '@/lib/dates';
 import { useNoteResolve } from '@/lib/me';
 import { noteSignature } from '@/lib/model';
 import { goBack } from '@/lib/nav';
+import { getParty } from '@/lib/party/session';
 import { explainProblem } from '@/lib/nearby';
 import { acceptPackage, NEW_PERSON as NEW, readPackage, SharedPerson, SharePackage } from '@/lib/share';
 import { uid, useActions, useData, useLock, useMe, useSettings } from '@/lib/store';
@@ -31,6 +32,13 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
  * untick anything you don't want, and only then do they go in your jar.
  */
 export default function ReceiveScreen() {
+  // During a party, don't even start the share connection: closing it would hang up the party.
+  const [inParty] = useState(() => !!getParty());
+  if (inParty) return <ShareGate hasMe transport={null} />;
+  return <Receive />;
+}
+
+function Receive() {
   const { people, peopleById, allEntries } = useData();
   const { meId } = useMe();
   const { phoneId, friends } = useSettings();
