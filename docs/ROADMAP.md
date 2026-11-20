@@ -41,7 +41,7 @@ How to use this file:
 - **Scoring:** 1 point per correct guess.
 - **Skip** takes the note out for the rest of the game.
 - **Defaults:** 3 notes per round, everyone reads once. The host can change it to 1–5 notes per round and 1–3 times around.
-- **Players:** 2 to 8. No joining after the game starts.
+- **Players:** 2 to 8. New players can join mid-game (guess from the next note, read once at the end). Changed from "no joining after the start" after testing.
 - **Explicit notes:** off by default. The host can allow them, and you can only add them while unlocked.
 - **Quotes with several people:** the reader taps the line to ask about (the first line by default).
 - **Hidden words** show as a fixed-length blank (`_____`), so the word's length gives nothing away.
@@ -67,8 +67,8 @@ How to use this file:
 | [x] | 2. [Tab bar and Profile](#2-tab-bar-and-profile) | Yes |
 | [x] | 3. [Shared pieces](#3-shared-pieces) and [Share with a friend](#4-share-with-a-friend), on the pretend connection | Yes |
 | [x] | 4. Development build and the real Nearby connection: Share works between two phones. **Tested on a phone and a tablet (Galaxy A35, Android API 37), 2026-11-20** ([how](#testing-sharing-on-two-phones)) | No, needs the installed app |
-| [ ] | 5. [Jar Party](#5-jar-party) on one phone with pretend players, to prove it's fun | Yes |
-| [ ] | 6. Jar Party over Nearby on real phones | No, needs a dev build |
+| [x] | 5. [Jar Party](#5-jar-party) on one phone with pretend players, to prove it's fun. **Built; a full game played in the web preview** | Yes |
+| [x] | 6. Jar Party over Nearby on real phones. **Played on a phone and a tablet, 2026-11-20: games, leaving, rejoining, resuming, joining mid-game, guess locking, version check** ([how](#testing-a-party-on-real-devices)). Three or more phones at once not tried yet | No, needs the installed app |
 | [ ] | 7. Polish: see [Later](#later) | Mixed |
 
 ---
@@ -267,9 +267,9 @@ The reader is the next one in the shuffled order.
 
 **Never shown in the question:** the date, related people, who added the note, or the person on the line being asked about. All of these show at the reveal.
 
-**Players** pick a person from the list: players first, then not-here people, with a search box. They can pick themselves. A guess is locked once sent.
+**Players** pick a person from the list: players first, then not-here people, with a search box. They can pick themselves. A guess counts straight away but stays changeable for 3 seconds (see "Locking in a guess" below).
 
-**Reveal** happens when everyone has guessed or the reader taps **Reveal**. It shows the full note, the answer, the date, and who got it right. Then the next note comes up.
+**Reveal** happens when everyone has locked in a guess or the reader taps **Reveal**. It shows the full note, the answer, the date, and who got it right. Then the next note comes up.
 
 ### Players' screens
 
@@ -299,7 +299,110 @@ The reader is the next one in the shuffled order.
 **Done when:**
 
 - **Step 5:** a full game runs on one phone against pretend players, from lobby to final leaderboard.
+  - **Status:** done. Played through in the web preview with two pretend players (lobby, adding and matching notes, 9 notes over 3 turns, drawing, skipping, choosing the line, hiding words, guessing right and wrong, reveals, a tied leaderboard, Play again, ending the party). Not yet played on a phone.
 - **Step 6:** three or more real phones finish a game with internet switched off.
+  - **Status:** done (version 1.5.0). Played on a phone and a tablet (Galaxy A35, Android API 37): whole games, Play again, leaving, dropping out and rejoining, the host resuming after the app closed, joining mid-game, adding notes mid-game, guess locking, and an older app being refused. Not yet tried with three or more phones at once.
+  - **Tested in the web preview through the pretend party** (a pretend host and two pretend players on this phone, joined over the in-memory air with the real join protocol and message limits):
+    - A wrong code refused; joining with the right one.
+    - Adding 50 notes, sent in parts.
+    - "Play without adding notes".
+    - The pretend host starting the game.
+    - Guessing as a remote player, and a whole reading turn as a remote reader.
+    - All 12 notes, final scores and history, then Leave.
+    - Hosting still works.
+
+**How step 5 is built:**
+
+| Piece | Where |
+| --- | --- |
+| Game data and actions | `src/lib/party/types.ts` |
+| Word hiding, the masked question, answers | `src/lib/party/words.ts` |
+| The host: rules, turns, scoring, pretend players | `src/lib/party/host.ts` |
+| Party database (SQLite file `party.db`; memory on the web) | `src/lib/party/db.ts`, `db.web.ts` |
+| Pretend players and their notes | `src/lib/party/bots.ts` |
+| The one party this phone is in, and hooks for screens | `src/lib/party/session.ts` |
+| Screens | `src/app/(tabs)/party.tsx`, `src/app/party/lobby.tsx`, `add.tsx`, `play.tsx` |
+| Pieces | `src/components/party/PartyKit.tsx` (question card, guess list, leaderboard, choice sheet, connection banner), `WordPicker.tsx` |
+| **Step 6:** messages, splitting big ones | `src/lib/party/protocol.ts` |
+| **Step 6:** the host phone's side (lobby visible, code check, per-player views) | `src/lib/party/link.ts` |
+| **Step 6:** a player's phone (find, join, rejoin) | `src/lib/party/client.ts` |
+| **Step 6:** host or player, one interface for screens | `src/lib/party/session.ts` |
+| **Step 6:** the pretend party to join, and the in-memory air | `src/lib/party/pretendParty.ts`, `src/lib/nearby/air.ts` |
+| **Step 6:** Join screen | `src/app/party/join.tsx` |
+
+**Decisions made in step 6:**
+
+- **The host owns the game.** The host phone runs the game and every other phone is a screen. Players send what they do (`join`, `act`, `contribute`, `leave`), and the host sends each player only their own view: guessers get the blanked question, and only the reader gets the whole note. History is sent as additions, not every time. Any message over 7,000 characters is split into parts.
+- **Joining:** the lobby shows up nearby as `party:<name>` (Share uses `share:`, so the two never mix). The host accepts any party connection, but only lets a phone in with the right code and app version. Players join with their Me name; a name already taken gets a number ("Sam 2"), instead of asking for another name as first planned.
+- **Dropping out:**
+  - **In the lobby,** leaving takes your notes with you.
+  - **In a game,** a dropped phone is marked "away": it keeps its score, and guesses don't wait for it.
+  - **If the reader drops out** while choosing, they get 30 seconds to come back. After that their turn passes on, and the note goes back in the pool. If they drop out mid-question, it reveals, and the host gets "Carry on for …".
+  - **Rejoining** from the same phone puts the player straight back in, and players see "Lost the connection" with a Rejoin button.
+  - **Heartbeat:** the host pings every 4 seconds, and a phone silent for 15 seconds counts as dropped on both sides. Without this, Android can take much longer to notice.
+  - **Connection dots** at the top of the game screen show who's connected (green) or away (grey), with no pop-ups.
+
+**Added after the first two-device test (2026-11-20):**
+
+- **Play again** drops anyone who's away (left or dropped). Before, they blocked Start as "Adding notes…" forever.
+- **Start says who it's waiting for:** "Waiting for Tab to add notes (or tap Play without adding notes)".
+- **Joining mid-game:** a new player starts on 0 points, guesses from the next note, and gets one reading turn at the end of the order. Anyone can **Add more notes** mid-game: those only add to the pool, without replacing notes that are already in it or have been played.
+- **Nearby restarts cleanly:** it stops any advertising or discovery left from before starting again, and "already advertising / discovering" counts as fine. Likely cause of "Couldn't start Nearby" after reopening the app (not confirmed from a log).
+- **Getting back in after the app closes,** within **30 minutes** (`RESUME_WINDOW_MS` in `session.ts`):
+  - **Host:** the game is saved to `party.db` on every change (state, plus the bookkeeping for Play again and the people in the notes). At app start the Party tab offers **Resume "…"** or **Discard**. Resuming reloads it and makes the party visible again, and every other phone counts as away until it rejoins. Older than 30 minutes, finished, or discarded: deleted, quotes included.
+  - **Player:** the phone remembers only the party's name and code (AsyncStorage, `pj:lastParty`). The Party tab offers **Rejoin "…"**, which finds the party and joins with the saved code; the host recognises the phone and keeps its score. Leaving on purpose forgets it.
+- **Data kept:** quotes and notes stay only while there's a game to come back to. Done, Leave or End deletes them at once; otherwise they're gone after 30 minutes.
+- **The host ending the party** sends everyone "The host ended the party".
+- **The screen stays awake for the whole party** (`expo-keep-awake`), switched on when you host or join and off when the party ends. It isn't done per screen: on the web, per-screen keep-awake threw when the lobby changed to the game.
+- **Share is unavailable during a party.** Both use the same Nearby radio, and Share hanging up would cut the party off, so the share screens don't touch Nearby while a party is on.
+- **The pretend party** ("Josh's party", code 123456) is in development builds without Nearby (Expo Go, the web preview). Its pretend host waits for a real player before starting. It has its own database file, `pretend-party.db`.
+
+**Locking in a guess (added 2026-11-20):** it's a tally game, so everyone answers and speed doesn't score.
+
+- **Tapping a person sends the guess straight away,** then a 3-second countdown ("Locking in Josh… 3") runs with **Lock in now** and **Cancel**. Tapping someone else switches the guess and restarts the count. When it reaches 0 the guess is locked.
+- **An impatient reader can't lose a guess:** **Reveal** counts every guess the host has, locked or still counting down.
+- **The host backs this up:** a guess it hasn't heard locked is locked anyway 4 seconds after the last change, in case the lock message is lost (`GUESS_AUTO_LOCK_MS` in `host.ts`; the 3 seconds is `COUNTDOWN_MS` in `play.tsx`).
+- **No time limit on changing.** The first version also refused changes 10 seconds after the first pick. Cancel didn't reset that clock, so after Cancel and a think, every new tap was silently refused: Lock in now looked like Cancel, and the right person couldn't be picked. Removed; Cancel already lets anyone wait as long as they like, and the reader's **Reveal** is the limit.
+- **If the host never confirms a lock** (4 seconds, `CONFIRM_MS` in `play.tsx`), the guesser sees "That guess didn't reach the host. Tap a person to try again." instead of a guess the host doesn't have.
+- **Revealing by itself** waits until every guesser who's here has locked in.
+- **The reader's screen** says who is still choosing.
+- **Pretend players** lock in at once.
+- **Tested in the web preview:**
+  - **On screen (Josh's party):** the countdown; switching people mid-count; the lock at 0; Lock in now ("You guessed Saz. Waiting for the others…"); tap, Cancel, wait 12 seconds, tap someone else (counted); a guess dropped on the way ("didn't reach the host", then tapping again counted).
+  - **On the host itself:** reveal waits for a lock, the 4-second lock, Reveal counting a guess still counting down, Cancel, Lock in now.
+
+**Party version (added 2026-11-20):** an older app on the tablet joined a newer phone's party and then broke, because `PARTY_VERSION` was never raised when the messages changed.
+
+- **Now version 2** (heartbeat pings, and guesses that lock). A host only lets in phones on the same version, so a mismatch is refused at once.
+- **The refusal says which phone to update.** The host sends its version with it: "This phone's People Jars is older than the host's. Install the latest version on this phone" or "The host's People Jars is older than this one…". Version-1 apps show their old "different version" message.
+- **"Couldn't reach that party"** now also says to check both phones have the latest version.
+- **Tested in the web preview:** joining Josh's party while pretending to be an older app, with the host claiming a newer and an older version.
+
+### Testing a party on real devices
+
+1. `npm run apk`, then install `PeopleJars.apk` on every device. Set **This is me** on each.
+2. **Host (phone A):** Party → **Host a party**. Allow Nearby devices. The lobby shows a 6-digit code. Add notes (or "Play without adding notes"); add pretend players too if you like.
+3. **Player (phone B, C…):** Party → **Join a party**. Allow Nearby devices, tap the host's party, type the code. Add notes or play without.
+4. **Host:** **Start the game** once everyone is ready. Play a few turns, including one where a player's phone is the reader.
+
+Also worth trying:
+- Switching one player's screen off for a minute, then **Rejoin**.
+- The host tapping **End the party** mid-game.
+- A wrong code.
+
+**Decisions made while building it:**
+
+- **Players only act through the host.** Every player, pretend or not, goes through `host.act()` / `host.contribute()` and sees `host.view(playerId)`. Step 6 turns those into Nearby messages: no game rules move.
+- **Hidden words never leave the reader.** The reader's word choices stay on their phone until **Lock it in**. Guessers only ever receive the blanked question (`maskQuestion`), never the hidden words.
+- **Lines said by the answer person are always unnamed**, not just the asked line, because someone saying two lines would give it away.
+- **Pretend players are in every build for now**, because there's no other way to play until step 6. They're clearly tagged "pretend".
+- **Pretend players' timing:** they guess right about half the time, after 1.5–5 seconds. As readers, they wait 7 seconds on a reveal before moving on.
+- **Party data on disk:** the pool is one SQLite row per note, and the rest of the game is one small JSON row. The file is deleted when the party ends. If the app closed mid-party, it's kept for 30 minutes so the host can resume, then deleted.
+
+**Still to do (step 6 or polish):**
+
+- ~~Keep the screen awake during a party.~~ Done in step 6.
+- Same-name "not here" people from different players are never merged automatically, but nothing yet asks whether they're the same person.
 
 ---
 
@@ -328,6 +431,7 @@ The reader is the next one in the shuffled order.
 - **Messages:**
   - Small JSON messages; notes go across in batches.
   - The host checks every action (ready, guess, skip…) and sends the new state out.
+  - **Raise `PARTY_VERSION` (`protocol.ts`) whenever party messages, actions or the view change.** Phones on different versions are refused with an "update" message; without the bump they get in and then break.
 - **Party database:**
   - A separate SQLite file (e.g. `party.db`), never tables in the jar's database.
   - Deleting the file ends the party, and it can never touch the jar.
@@ -343,8 +447,13 @@ The reader is the next one in the shuffled order.
   - `expo-screen-capture` (SDK 58) blocks screenshots and screen recording on Android and blanks the recent-apps preview.
   - A custom "silly billy, that's private" picture there isn't supported; blank is what you get.
   - It could cover explicit notes everywhere in the app, not only in the Party.
-- **Resume a party** if the host's app restarts (the state is already on disk).
-- **Join mid-game;** the host hands over to someone else.
+- ~~**Resume a party** if the host's app restarts.~~ Done (30-minute window).
+- ~~**Join mid-game.**~~ Done.
+- **Hand over hosting** (suggested next).
+  - **How:** the host picks someone, and the saved game (the same snapshot used for resume, plus the pool) goes to that phone over Nearby, in parts. The new host makes the party visible under the same name and code, and every phone rejoins it with the existing Rejoin flow. The old host stays on as a player, or leaves.
+  - **Not automatic:** taking over without the host would need a second phone holding a copy of everyone's notes all the time, so it isn't planned.
+- **Quotes with several people:** today the reader picks one line and everyone guesses that one person. Later: ask about each line ("Who said each line?"), with a point per line.
+- **Change your mind after locking in:** today a guess is final once its 3-second countdown ends. Let a guesser tap **Change** and pick again until the reveal. Auto-reveal would then wait for them again, and the host's own auto-lock would need to allow it too.
 - **Speed points** (Kahoot style) and an optional timer.
 - **More modes:**
   - **Finish the Quote:** hide the ending; the reader picks the best guess.

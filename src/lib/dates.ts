@@ -122,3 +122,9 @@ export function futureLabel(ms: number, hasTime: boolean, now: number = Date.now
   const years = Math.round(days / 365);
   return years === 1 ? 'about a year from now' : `about ${years} years from now`;
 }
+
+/** "a minute ago" / "12 minutes ago", for things that happened recently. */
+export function minutesAgo(t: number): string {
+  const m = Math.max(1, Math.round((Date.now() - t) / 60_000));
+  return m === 1 ? 'a minute ago' : `${m} minutes ago`;
+}

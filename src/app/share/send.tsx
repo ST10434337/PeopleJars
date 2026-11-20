@@ -8,6 +8,7 @@ import { NotePicker } from '@/components/NotePicker';
 import { BottomBar, PairCode, PretendBanner, ShareGate, ShareProblem, Waiting } from '@/components/ShareKit';
 import { Avatar, Button, Card, SectionTitle } from '@/components/ui';
 import { goBack } from '@/lib/nav';
+import { getParty } from '@/lib/party/session';
 import { explainProblem } from '@/lib/nearby';
 import { buildPackage, peopleInNotes, ShareMsg, splitIntoParts } from '@/lib/share';
 import { uid, useActions, useData, useMe, useSettings } from '@/lib/store';
@@ -24,6 +25,13 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
  * person in the notes is them, send. Nothing lands in their jar until they say so.
  */
 export default function SendScreen() {
+  // During a party, don't even start the share connection: closing it would hang up the party.
+  const [inParty] = useState(() => !!getParty());
+  if (inParty) return <ShareGate hasMe transport={null} />;
+  return <Send />;
+}
+
+function Send() {
   const { person } = useLocalSearchParams<{ person?: string }>();
   const { entries, peopleById } = useData();
   const { meId } = useMe();
