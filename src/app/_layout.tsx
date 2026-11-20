@@ -1,8 +1,9 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
+import { cleanUpAfterCrash } from '@/lib/party/session';
 import { StoreProvider, useData } from '@/lib/store';
 import { colors } from '@/lib/theme';
 
@@ -29,6 +30,9 @@ function Screens() {
         <Stack.Screen name="share/send" options={{ title: 'Share with a friend' }} />
         <Stack.Screen name="share/receive" options={{ title: 'Get from a friend' }} />
         <Stack.Screen name="settings/friends" options={{ title: 'Friends’ phones' }} />
+        <Stack.Screen name="party/lobby" options={{ title: 'Lobby' }} />
+        <Stack.Screen name="party/add" options={{ title: 'Add notes' }} />
+        <Stack.Screen name="party/play" options={{ title: 'Jar Party' }} />
         <Stack.Screen name="settings/index" options={{ title: 'Settings' }} />
         <Stack.Screen name="settings/me" options={{ title: 'This is me' }} />
         <Stack.Screen name="settings/passcode" options={{ title: 'Passcode lock' }} />
@@ -51,6 +55,10 @@ function Screens() {
 }
 
 export default function RootLayout() {
+  // A party database still on disk at start-up was left by a crash or a killed app: delete it.
+  useEffect(() => {
+    cleanUpAfterCrash();
+  }, []);
   return (
     <StoreProvider>
       <StatusBar style="dark" />

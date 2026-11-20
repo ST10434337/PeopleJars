@@ -67,7 +67,7 @@ How to use this file:
 | [x] | 2. [Tab bar and Profile](#2-tab-bar-and-profile) | Yes |
 | [x] | 3. [Shared pieces](#3-shared-pieces) and [Share with a friend](#4-share-with-a-friend), on the pretend connection | Yes |
 | [x] | 4. Development build and the real Nearby connection: Share works between two phones. **Tested on a phone and a tablet (Galaxy A35, Android API 37), 2026-11-20** ([how](#testing-sharing-on-two-phones)) | No, needs the installed app |
-| [ ] | 5. [Jar Party](#5-jar-party) on one phone with pretend players, to prove it's fun | Yes |
+| [x] | 5. [Jar Party](#5-jar-party) on one phone with pretend players, to prove it's fun. **Built; a full game played in the web preview** | Yes |
 | [ ] | 6. Jar Party over Nearby on real phones | No, needs a dev build |
 | [ ] | 7. Polish: see [Later](#later) | Mixed |
 
@@ -299,7 +299,35 @@ The reader is the next one in the shuffled order.
 **Done when:**
 
 - **Step 5:** a full game runs on one phone against pretend players, from lobby to final leaderboard.
+  - **Status:** done. Played through in the web preview with two pretend players (lobby, adding and matching notes, 9 notes over 3 turns, drawing, skipping, choosing the line, hiding words, guessing right and wrong, reveals, a tied leaderboard, Play again, ending the party). Not yet played on a phone.
 - **Step 6:** three or more real phones finish a game with internet switched off.
+
+**How step 5 is built:**
+
+| Piece | Where |
+| --- | --- |
+| Game data and actions | `src/lib/party/types.ts` |
+| Word hiding, the masked question, answers | `src/lib/party/words.ts` |
+| The host: rules, turns, scoring, pretend players | `src/lib/party/host.ts` |
+| Party database (SQLite file `party.db`; memory on the web) | `src/lib/party/db.ts`, `db.web.ts` |
+| Pretend players and their notes | `src/lib/party/bots.ts` |
+| The one party this phone is in, and hooks for screens | `src/lib/party/session.ts` |
+| Screens | `src/app/(tabs)/party.tsx`, `src/app/party/lobby.tsx`, `add.tsx`, `play.tsx` |
+| Pieces | `src/components/party/PartyKit.tsx` (question card, guess list, leaderboard, choice sheet), `WordPicker.tsx` |
+
+**Decisions made while building it:**
+
+- **Players only act through the host.** Every player, pretend or not, goes through `host.act()` / `host.contribute()` and sees `host.view(playerId)`. Step 6 turns those into Nearby messages: no game rules move.
+- **Hidden words never leave the reader.** The reader's word choices stay on their phone until **Lock it in**. Guessers only ever receive the blanked question (`maskQuestion`), never the hidden words.
+- **Lines said by the answer person are always unnamed**, not just the asked line, because someone saying two lines would give it away.
+- **Pretend players are in every build for now**, because there's no other way to play until step 6. They're clearly tagged "pretend".
+- **Pretend players' timing:** they guess right about half the time, after 1.5–5 seconds. As readers, they wait 7 seconds on a reveal before moving on.
+- **Party data on disk:** the pool is one SQLite row per note, and the rest of the game is one small JSON row. The file is deleted when the party ends, and at app start if a crash left one behind.
+
+**Still to do (step 6 or polish):**
+
+- Keep the screen awake during a party.
+- Same-name "not here" people from different players are never merged automatically, but nothing yet asks whether they're the same person.
 
 ---
 

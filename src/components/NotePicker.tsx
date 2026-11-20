@@ -7,7 +7,7 @@ import { useListName, useNoteResolve } from '@/lib/me';
 import { EMPTY_FILTERS, randomSample, search } from '@/lib/query';
 import { useData } from '@/lib/store';
 import { colors, radius, space } from '@/lib/theme';
-import { EntryType } from '@/lib/types';
+import { Entry, EntryType } from '@/lib/types';
 
 import { NoteBody } from './EntryCard';
 import { PersonPicker } from './PersonPicker';
@@ -32,14 +32,21 @@ export function NotePicker({
   onChange,
   initialPersonIds = [],
   bottomInset = 0,
+  filter,
+  notice,
 }: {
   selected: Set<string>;
   onChange: (next: Set<string>) => void;
   initialPersonIds?: string[];
   /** Space to leave under the list for a bar the screen draws on top. */
   bottomInset?: number;
+  /** Only offer notes this returns true for. */
+  filter?: (e: Entry) => boolean;
+  /** A line under the filters, e.g. why some notes are left out. */
+  notice?: string;
 }) {
-  const { entries, peopleById } = useData();
+  const { entries: allVisible, peopleById } = useData();
+  const entries = useMemo(() => (filter ? allVisible.filter(filter) : allVisible), [allVisible, filter]);
   const resolve = useNoteResolve();
   const listName = useListName();
   const [text, setText] = useState('');
@@ -104,6 +111,7 @@ export function NotePicker({
         ))}
         {selected.size ? <Chip label="Untick all" icon="close-outline" onPress={() => onChange(new Set())} /> : null}
       </View>
+      {notice ? <Text style={styles.count}>{notice}</Text> : null}
       <Text style={styles.count}>
         {shown.length === 1 ? '1 note shown' : `${shown.length} notes shown`} · {selected.size} ticked
       </Text>

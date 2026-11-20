@@ -46,11 +46,19 @@ The app icon is drawn by `scripts/make-icons.js`; run `npm run icons` after edit
 | --- | --- |
 | **Jar** | Shake the phone (or tap the jar) for a random note. Swipe or use the arrows between jars: the normal jar, an optional **jokes jar** and **facts jar**, and the **explicit jar** (a corked potion with a skull and crossbones, only while unlocked or when no passcode is set). |
 | **Log** | Add a **quote**, **joke** or **fact** (see below). Date is "just now", a picked date/time, or none; a date in the future gets a heads-up but is allowed. Lines can be moved up and down. Flags: `[E]` explicit, favourite. Optional "Related to" people. |
-| **Party** | Coming soon: Jar Party, an offline guess-who-said-it game with friends (see `docs/ROADMAP.md`). |
+| **Party** | **Jar Party**: a guess-who-said-it game. Host a party, add notes from your jar, take turns reading while everyone else guesses. For now you play against pretend players on one phone; friends joining from their own phones comes next (see `docs/ROADMAP.md`). |
 | **Explore** | A Search / Stats switch at the top. Each half keeps its filters while you switch. **Search:** free-text search plus filters: people, day of the week, date range, exact/paraphrase, favourites, `[E]`. Shows how many quotes matched and who said them. **Stats:** quotes per month, who said the most, day of week, time of day, exact vs paraphrase. Scope to all time, a year, or a month (tap a bar). |
 | **Profile** | You (once **This is me** is set; tap to open your profile), **People**, **Share with a friend** / **Get from a friend**, and **Settings**. |
 
 **Sharing with a friend** (Profile): phone to phone, no internet. The receiver opens **Get from a friend** (their phone is visible only while that screen is open); the sender opens **Share with a friend** (or **Send their notes** on a person's profile), ticks notes, taps the friend's phone, checks both phones show the same 4-digit code, says which person in the notes is the friend, and sends. The receiver sees everything first: duplicates come unticked, their people are matched to the receiver's (notes about the receiver land on their Me), explicit notes stay hidden until unlocked, and nothing is saved until **Add**. Shared notes say "From Josh" on their page. Both screens need **This is me** set. Phones you've shared with are remembered (Settings → Friends' phones) so matching is automatic next time. It uses Google Nearby Connections: Bluetooth and Wi-Fi between the phones, with no internet and no shared Wi-Fi needed. Both phones need the installed app and Google Play services, and Android asks once for the **Nearby devices** permission (Location on Android 12L and older). Expo Go and the web preview can't do this, so a pretend friend's phone, "Josh", stands in there. See `docs/ROADMAP.md` → "Testing sharing on two phones".
+
+**Jar Party** (Party tab): needs **This is me** set.
+- **Host:** host a party, then add pretend players (Josh, Saz, Thabo) from the lobby; they bring their own notes.
+- **Add notes:** tick notes, then match each person in them to a player or "not here". Me → you, and same names and remembered friends are filled in. Explicit notes need the host to allow them.
+- **Turns:** everyone takes turns reading (notes per turn and times around are the host's settings). The reader draws a random note, sees the answer, can skip it, picks which line to ask about on multi-person quotes, and taps words to hide them; names start hidden and a preview shows exactly what others see.
+- **Guess and score:** the others guess from the list of people, and it reveals when everyone has guessed. A point for each right guess; Scores and History are on tabs.
+- **Afterwards:** a final leaderboard (ties share a place), then **Play again** or **Done**.
+- **Data:** the party lives in its own SQLite file, deleted when the party ends (and at start-up if a crash left one).
 
 **People** (Profile → People): everyone you have quoted. Tap for a profile with all their quotes; tap a day on their weekday chart to list only what they said on that day. Rename, recolour, merge two people, or delete.
 
@@ -127,11 +135,13 @@ If a passcode is set, exporting asks for it first, because the files include exp
 
 ```
 src/app/            screens (Expo Router): (tabs)/ index, log, party, explore, profile
-                    people, entry/[id], person/[id], import, share/ send, receive,
+                    people, entry/[id], person/[id], import, share/ send, receive, party/ lobby, add, play,
                     settings/ index, me, friends, passcode, jars, hidden, backup
 src/components/     SearchView + StatsView (the two halves of Explore), EntryEditor, EntryCard, PersonPicker,
                     NotePicker, PersonMatch, ShareKit, DatePickerModal, Jar, JarArt (potion, faces, bulb),
                     SettingsKit (settings rows, passcode guard), PasscodeModal, FutureTag, charts, ui
+src/components/party/ PartyKit (question card, guess list, leaderboard, choice sheet), WordPicker
+src/lib/party/      Jar Party: types, words (hiding words), host (the game), db (party.db), bots, session
 src/lib/            store.tsx (state, split into data / settings / lock / me / actions contexts), me.ts ("Me" names),
                     nearby/ (phone-to-phone connection: transport interface, pretend friend), share.ts (what goes
                     over it), useShareLink.ts,

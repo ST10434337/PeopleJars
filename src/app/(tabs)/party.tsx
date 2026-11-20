@@ -1,17 +1,133 @@
-import React from 'react';
-import { ScrollView } from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { router } from 'expo-router';
+import React, { useState } from 'react';
+import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { EmptyState } from '@/components/ui';
+import { Button, Card, EmptyState } from '@/components/ui';
+import { confirm, notify } from '@/lib/confirm';
+import { endParty, hostParty, usePartyView } from '@/lib/party/session';
+import { useData, useMe, useSettings } from '@/lib/store';
+import { colors, radius, space } from '@/lib/theme';
 
-/** Jar Party lands here (see docs/ROADMAP.md, step 5). Until then, a short promise. */
+/**
+ * The Party tab: host a Jar Party (with pretend players for now: joining
+ * friends' phones is step 6 in docs/ROADMAP.md), or get back to the one
+ * you're in.
+ */
 export default function PartyScreen() {
-  return (
-    <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}>
+  const { peopleById } = useData();
+  const { meId } = useMe();
+  const { phoneId } = useSettings();
+  const me = meId ? peopleById[meId] : undefined;
+  const view = usePartyView(phoneId);
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  if (!me) {
+    return (
       <EmptyState
         icon="sparkles-outline"
-        title="Jar Party is coming"
-        body="Everyone adds notes from their own jar, one person reads them out, and the rest guess who said it. Phone to phone, no internet, and nothing is kept when the game ends."
-      />
+        title="First, who are you?"
+        body="You play under your Me name, and notes you said count as yours. Pick which person in your jar is you.">
+        <Button label="Choose who I am" icon="person-circle-outline" onPress={() => router.push('/settings/me')} />
+      </EmptyState>
+    );
+  }
+
+  const host = async () => {
+    setBusy(true);
+    try {
+      await hostParty(name.trim() || `${me.name}'s party`, { id: phoneId, name: me.name });
+      router.push('/party/lobby');
+    } catch (e) {
+      notify('Couldn’t start the party', e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (view) {
+    const where = view.phase === 'lobby' ? 'In the lobby' : view.phase === 'playing' ? 'Playing now' : 'Finished';
+    return (
+      <ScrollView contentContainerStyle={styles.content}>
+        <Card style={{ gap: space.md, alignItems: 'center', paddingVertical: space.xl }}>
+          <Ionicons name="sparkles" size={40} color={colors.accent} />
+          <Text style={styles.title}>{view.name}</Text>
+          <Text style={styles.sub}>
+            {where} · {view.players.length} {view.players.length === 1 ? 'player' : 'players'}
+          </Text>
+          <Button
+            label={view.phase === 'lobby' ? 'Back to the lobby' : 'Back to the game'}
+            icon="arrow-forward"
+            onPress={() => router.push(view.phase === 'lobby' ? '/party/lobby' : '/party/play')}
+          />
+          <Button
+            label="End the party"
+            variant="ghost"
+            small
+            onPress={() =>
+              confirm('End the party?', 'The game stops and everything added to it is deleted from this phone.', 'End', () => {
+                endParty().catch(() => {});
+              })
+            }
+          />
+        </Card>
+      </ScrollView>
+    );
+  }
+
+  return (
+    <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <View style={styles.hero}>
+        <Ionicons name="sparkles" size={40} color={colors.accent} />
+        <Text style={styles.title}>Jar Party</Text>
+        <Text style={styles.lead}>
+          Everyone adds notes from their own jar. One person reads, the rest guess who said it. Points for every right guess.
+          Nothing is kept when the game ends.
+        </Text>
+      </View>
+
+      <Card style={{ gap: space.md }}>
+        <Text style={styles.cardTitle}>Host a party</Text>
+        <TextInput
+          value={name}
+          onChangeText={setName}
+          placeholder={`${me.name}'s party`}
+          placeholderTextColor={colors.faint}
+          style={styles.input}
+          maxLength={40}
+          accessibilityLabel="Party name"
+        />
+        <Button label={busy ? 'Starting…' : 'Host a party'} icon="sparkles-outline" disabled={busy} onPress={host} />
+        <Text style={styles.hint}>
+          For now you play against pretend players on this phone. Friends joining from their own phones comes next.
+        </Text>
+      </Card>
+
+      <Card style={{ gap: space.sm, opacity: 0.55 }}>
+        <Text style={styles.cardTitle}>Join a party</Text>
+        <Text style={styles.hint}>Coming soon: join a friend’s party from your phone, no internet needed.</Text>
+      </Card>
     </ScrollView>
   );
 }
+
+const styles = StyleSheet.create({
+  content: { padding: space.lg, gap: space.lg, paddingBottom: 48 },
+  hero: { alignItems: 'center', gap: space.sm, paddingTop: space.md },
+  title: { fontSize: 22, fontWeight: '800', color: colors.ink, textAlign: 'center' },
+  sub: { fontSize: 14, color: colors.sub },
+  lead: { fontSize: 14.5, color: colors.sub, textAlign: 'center', lineHeight: 21 },
+  cardTitle: { fontSize: 17, fontWeight: '800', color: colors.ink },
+  input: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    fontSize: 16,
+    color: colors.ink,
+    backgroundColor: colors.bg,
+  },
+  hint: { fontSize: 13, color: colors.sub, lineHeight: 18 },
+});
