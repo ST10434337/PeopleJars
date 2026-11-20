@@ -18,7 +18,17 @@ import type { Contribution, PartyAction, PartyView } from './types';
  * Share never lists party lobbies and the Party never lists sharing phones.
  */
 export const PARTY_TAG = 'party:';
-export const PARTY_VERSION = 1;
+/**
+ * Raise this whenever what goes between phones changes (messages, actions, the view).
+ * A host only lets in phones on the same version, so mismatched apps get a clear
+ * "update" message instead of breaking mid-game.
+ * 1: first version. 2: heartbeat pings, and guesses that lock after a countdown.
+ */
+export const PARTY_VERSION = 2;
+
+/** Pings go out this often; a phone not heard from for HEARTBEAT_TIMEOUT_MS counts as gone. */
+export const HEARTBEAT_MS = 4_000;
+export const HEARTBEAT_TIMEOUT_MS = 15_000;
 
 export type DeniedReason = 'code' | 'started' | 'full' | 'version';
 
@@ -26,18 +36,23 @@ export type ToHost =
   | { t: 'join'; v: number; phoneId: string; name: string; code: string }
   | { t: 'act'; action: PartyAction }
   | { t: 'contribute'; id: string; contribution: Contribution }
-  | { t: 'leave' };
+  | { t: 'leave' }
+  /** Answer to the host's ping: still here. */
+  | { t: 'pong' };
 
 /** A player's view, minus the history (sent separately as it grows). */
 export type WireView = Omit<PartyView, 'history'> & { historyLength: number };
 
 export type ToPlayer =
   | { t: 'welcome' }
-  | { t: 'denied'; reason: DeniedReason }
+  /** v: the host's PARTY_VERSION, so a refused phone can say which one needs updating (missing before version 2). */
+  | { t: 'denied'; reason: DeniedReason; v?: number }
   | { t: 'view'; view: WireView }
   | { t: 'history'; from: number; items: PartyView['history'] }
   | { t: 'contributed'; id: string; added: number; skipped: number; error?: string }
-  | { t: 'bye' };
+  | { t: 'bye' }
+  /** Every few seconds, so both sides notice a dropped phone quickly. */
+  | { t: 'ping' };
 
 interface Chunk {
   t: 'chunk';

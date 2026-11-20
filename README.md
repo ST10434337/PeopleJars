@@ -56,15 +56,19 @@ The app icon is drawn by `scripts/make-icons.js`; run `npm run icons` after edit
 - **Host:** host a party. The lobby shows a 6-digit code for friends, and you can add pretend players (Josh, Saz, Thabo), who bring their own notes.
 - **Join:** **Join a party** lists parties nearby; pick one and type the code from the host's screen. Your phone only ever gets what you're allowed to see (guessers get the blanked question).
   - If your phone drops out you're marked away, keep your score, and can **Rejoin**.
-  - If the reader drops out, their turn passes on, or the host carries on for them.
+  - If the reader drops out, they get 30 seconds to come back before their turn passes on (or the host carries on for them).
+  - Dots at the top of the game show who's connected. A dropped phone is noticed within about 15 seconds.
+  - New players can join mid-game, and anyone can **Add more notes** during the game.
+  - If the app closes by accident, the Party tab offers **Resume** (host) or **Rejoin** (player) for 30 minutes.
   - The screen stays on during a party.
   - Sharing is off while you're in one.
 - **Expo Go / web preview:** there's no Nearby there, so in development **Join a party** offers a pretend party ("Josh's party", code 123456) hosted on the same phone.
 - **Add notes:** tick notes, then match each person in them to a player or "not here". Me → you, and same names and remembered friends are filled in. Explicit notes need the host to allow them.
 - **Turns:** everyone takes turns reading (notes per turn and times around are the host's settings). The reader draws a random note, sees the answer, can skip it, picks which line to ask about on multi-person quotes, and taps words to hide them; names start hidden and a preview shows exactly what others see.
-- **Guess and score:** the others guess from the list of people, and it reveals when everyone has guessed. A point for each right guess; Scores and History are on tabs.
+- **Guess and score:** the others guess from the list of people. A tap counts straight away, then locks after a 3-second countdown (tap someone else to switch, **Cancel**, or **Lock in now**). It reveals when everyone has locked in, or when the reader taps **Reveal** (guesses still counting down count too). A point for each right guess; Scores and History are on tabs.
+- **Versions:** every phone needs the same version of the app. A phone on a different one is told which phone to update.
 - **Afterwards:** a final leaderboard (ties share a place), then **Play again** or **Done**.
-- **Data:** the party lives in its own SQLite file, deleted when the party ends (and at start-up if a crash left one).
+- **Data:** the party lives in its own SQLite file, deleted when the party ends. If the app closed mid-party, it's kept for 30 minutes so the host can resume, then deleted. Players' phones only remember the party's name and code.
 
 **People** (Profile → People): everyone you have quoted. Tap for a profile with all their quotes; tap a day on their weekday chart to list only what they said on that day. Rename, recolour, merge two people, or delete.
 

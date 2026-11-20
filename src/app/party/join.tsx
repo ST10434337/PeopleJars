@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
@@ -8,19 +8,34 @@ import { Avatar, Button, Card, EmptyState } from '@/components/ui';
 import { explainProblem } from '@/lib/nearby';
 import { JoinResult, Lobby, PartyClient } from '@/lib/party/client';
 import { PRETEND_CODE } from '@/lib/party/pretendParty';
-import { becomePlayer, getParty, joinTransport } from '@/lib/party/session';
+import { PARTY_VERSION } from '@/lib/party/protocol';
+import { becomePlayer, getParty, joinTransport, useRememberedParty } from '@/lib/party/session';
 import { useData, useMe, useSettings } from '@/lib/store';
 import { colors, radius, space } from '@/lib/theme';
 
 const WHY: Record<Exclude<JoinResult, 'ok'>, string> = {
   code: 'That code doesn’t match. Check the host’s lobby screen.',
-  started: 'That party has already started. New players can only join in the lobby.',
+  started: 'That party has finished. Ask the host to tap Play again, then join.',
   full: 'That party is full (8 players).',
-  version: 'That party is on a different version of People Jars. Update both phones.',
-  failed: 'Couldn’t reach that party. Keep the phones close and try again.',
+  version: 'That party is on a different version of People Jars. Install the latest version on both phones.',
+  failed: 'Couldn’t reach that party. Keep the phones close, check both have the latest version of People Jars, and try again.',
 };
 
-/** Join a friend's party: pick it from the parties nearby, type the code from their screen. */
+/** Why joining didn't work; for a version mismatch, which phone needs the update. */
+function whyNot(r: Exclude<JoinResult, 'ok'>, hostVersion: number | null): string {
+  if (r === 'version' && hostVersion !== null && hostVersion !== PARTY_VERSION) {
+    return hostVersion > PARTY_VERSION
+      ? 'This phone’s People Jars is older than the host’s. Install the latest version on this phone, then try again.'
+      : 'The host’s People Jars is older than this one. Install the latest version on the host’s phone, then try again.';
+  }
+  return WHY[r];
+}
+
+/**
+ * Join a friend's party: pick it from the parties nearby, type the code from their
+ * screen. Opened with ?rejoin=1 (Party tab → Rejoin), it looks for the party this
+ * phone was in and joins it with the saved code by itself.
+ */
 export default function JoinScreen() {
   const { peopleById } = useData();
   const { meId } = useMe();
@@ -38,15 +53,59 @@ export default function JoinScreen() {
   const [error, setError] = useState('');
   const joined = useRef(false);
   const [alreadyIn] = useState(() => !!getParty());
+  const { rejoin } = useLocalSearchParams<{ rejoin?: string }>();
+  const remembered = useRememberedParty();
+  const [target] = useState(() => (rejoin === '1' ? remembered : null));
+  const autoTried = useRef(false);
+  const [autoStarted, setAutoStarted] = useState(false);
+
+  const look = () => {
+    setProblem(null);
+    client?.look().catch((e) => setProblem(explainProblem(e)));
+  };
+
+  const joinWith = async (lobby: Lobby, withCode: string) => {
+    if (!client || withCode.length !== 6) return;
+    setChosen(lobby);
+    setCode(withCode);
+    setJoining(true);
+    setError('');
+    const r = await client.join(lobby, withCode);
+    if (r === 'ok') {
+      joined.current = true;
+      await becomePlayer(client);
+      router.replace('/party/lobby');
+      return;
+    }
+    setJoining(false);
+    setError(whyNot(r, client.hostVersion));
+    if (r !== 'code') {
+      setChosen(null);
+      look();
+    }
+  };
 
   useEffect(() => {
     if (!client) return;
-    const off = client.subscribe(() => setTick((n) => n + 1));
+    const off = client.subscribe(() => {
+      setTick((n) => n + 1);
+      // Rejoining: as soon as the same party shows up, join it with the saved code.
+      if (target && !autoTried.current) {
+        const lobby = client.lobbies.find((l) => l.name === target.name);
+        if (lobby) {
+          autoTried.current = true;
+          setAutoStarted(true);
+          joinWith(lobby, target.code).catch(() => {});
+        }
+      }
+    });
     client.look().catch((e) => setProblem(explainProblem(e)));
     return () => {
       off();
       if (!joined.current) client.destroy().catch(() => {});
     };
+    // Runs once per client; joinWith and target are fixed for this screen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client]);
 
   if (!me) {
@@ -67,28 +126,8 @@ export default function JoinScreen() {
     return <EmptyState icon="radio-outline" title="Joining needs the installed app" body="Phone-to-phone parties use Nearby, which Expo Go and the browser don't have." />;
   }
 
-  const look = () => {
-    setProblem(null);
-    client.look().catch((e) => setProblem(explainProblem(e)));
-  };
-
-  const join = async () => {
-    if (!chosen || code.length !== 6) return;
-    setJoining(true);
-    setError('');
-    const r = await client.join(chosen, code);
-    if (r === 'ok') {
-      joined.current = true;
-      await becomePlayer(client);
-      router.replace('/party/lobby');
-      return;
-    }
-    setJoining(false);
-    setError(WHY[r]);
-    if (r !== 'code') {
-      setChosen(null);
-      look();
-    }
+  const join = () => {
+    if (chosen) joinWith(chosen, code).catch(() => {});
   };
 
   const pretend = client.kind === 'pretend';
@@ -106,7 +145,14 @@ export default function JoinScreen() {
 
       {!problem && !chosen ? (
         <>
-          <Waiting title="Looking for parties nearby" body="Ask the host to open their lobby, and keep the phones close." />
+          <Waiting
+            title={target && !autoStarted ? `Looking for “${target.name}”…` : 'Looking for parties nearby'}
+            body={
+              target && !autoStarted
+                ? 'Rejoining with your saved code. Keep the phones close.'
+                : 'Ask the host to open their lobby, and keep the phones close.'
+            }
+          />
           {client.lobbies.length ? (
             <Card style={{ paddingVertical: 4 }}>
               {client.lobbies.map((l, i) => (

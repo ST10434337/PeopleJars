@@ -74,18 +74,25 @@ export function createNearbyTransport(): Transport | null {
       if (!playServices) throw new NearbyError('no-play-services');
       await askPermissions();
     },
+    // Nearby can still be advertising or looking from before (the app was reopened, or a screen
+    // was left without tidying up), and then refuses to start again. So stop first, and treat
+    // "already advertising" (8001) / "already discovering" (8002) as fine.
     async startAdvertise(name) {
+      await lib.stopAdvertise().catch(() => {});
       try {
         await lib.startAdvertise(name, strategy);
       } catch (e) {
+        if (/8001|ALREADY_ADVERTISING/i.test(detail(e))) return;
         throw new NearbyError('cannot-start', detail(e));
       }
     },
     stopAdvertise: () => lib.stopAdvertise(),
     async startDiscovery(name) {
+      await lib.stopDiscovery().catch(() => {});
       try {
         await lib.startDiscovery(name, strategy);
       } catch (e) {
+        if (/8002|ALREADY_DISCOVERING/i.test(detail(e))) return;
         throw new NearbyError('cannot-start', detail(e));
       }
     },

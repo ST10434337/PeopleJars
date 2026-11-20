@@ -2,6 +2,7 @@
  * The one party this phone is in, as the host or as a player. Screens use
  * useParty() / usePartyView() and the same PartySession calls either way.
  */
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useSyncExternalStore } from 'react';
 
@@ -9,8 +10,8 @@ import { getTransport } from '../nearby';
 import { explainProblem } from '../nearby/transport';
 import type { Transport } from '../nearby/transport';
 import { PartyClient } from './client';
-import { deleteLeftoverPartyDb, PARTY_DB, PRETEND_PARTY_DB } from './db';
-import { PartyHost } from './host';
+import { deleteLeftoverPartyDb, PARTY_DB, peekPartyDb, PRETEND_PARTY_DB } from './db';
+import { PartyHost, Snapshot } from './host';
 import { PartyHostLink } from './link';
 import { pretendJoinTransport, stopPretendParty } from './pretendParty';
 import type { Contribution, PartyAction, PartyView } from './types';
@@ -114,6 +115,11 @@ let unsubCurrent: (() => void) | null = null;
 
 const bump = () => {
   version++;
+  // While playing in someone's party, keep 'when' fresh (at most once a minute), so the
+  // 30 minutes to rejoin count from the last moment you were in it.
+  if (current?.role === 'player' && remembered && Date.now() - remembered.at > 60_000) {
+    remember({ ...remembered, at: Date.now() });
+  }
   for (const fn of [...listeners]) fn();
 };
 
@@ -154,6 +160,7 @@ export function joinTransport(): Transport | null {
 export async function hostParty(name: string, host: { id: string; name: string }): Promise<PartySession> {
   if (current) await endParty();
   await stopPretendParty();
+  savedParty = null; // a new party replaces any game left behind
   const h = await PartyHost.create(name, host);
   const t = getTransport();
   const session = new HostSession(h, t?.kind === 'nearby' ? t : null);
@@ -168,22 +175,122 @@ export async function becomePlayer(client: PartyClient): Promise<PartySession> {
   if (current) await endParty();
   const session = new PlayerSession(client);
   setCurrent(session);
+  const joined = client.joined;
+  if (joined && client.kind === 'nearby') remember({ ...joined, at: Date.now() });
   return session;
 }
 
 /** Leaves (or, for the host, ends) the party and deletes everything from it on this phone. */
 export async function endParty(): Promise<void> {
   const party = current;
+  if (party?.role === 'player') forget(); // leaving on purpose: nothing to rejoin
   setCurrent(null);
   await party?.destroy();
 }
 
-/** At app start: a party file can only be left over from a crash, so delete it. */
-export function cleanUpAfterCrash(): void {
-  if (current) return;
-  deleteLeftoverPartyDb(PARTY_DB).catch(() => {});
-  deleteLeftoverPartyDb(PRETEND_PARTY_DB).catch(() => {});
+// ---------------------------------------------------------------------------
+// Getting back in after the app closes (by accident, or Android closed it).
+// ---------------------------------------------------------------------------
+
+/**
+ * How long a party can be picked up again after the app closes. After that the
+ * host's saved game (quotes included) is deleted, and players' phones forget it.
+ */
+export const RESUME_WINDOW_MS = 30 * 60_000;
+
+/** A game this phone was hosting when the app closed. */
+export interface SavedParty {
+  name: string;
+  savedAt: number;
+  phase: 'lobby' | 'playing';
+  players: number;
 }
+
+/** A party this phone was playing in when the app closed: just its name and code. */
+export interface RememberedParty {
+  name: string;
+  code: string;
+  at: number;
+}
+
+const REMEMBERED_KEY = 'pj:lastParty';
+let savedParty: SavedParty | null = null;
+let remembered: RememberedParty | null = null;
+
+function remember(r: RememberedParty) {
+  remembered = r;
+  AsyncStorage.setItem(REMEMBERED_KEY, JSON.stringify(r)).catch(() => {});
+}
+
+function forget() {
+  if (!remembered) return;
+  remembered = null;
+  AsyncStorage.removeItem(REMEMBERED_KEY).catch(() => {});
+  bump();
+}
+
+/** Forget the party this phone was in (Forget on the Party tab). */
+export function forgetRememberedParty(): void {
+  forget();
+}
+
+/**
+ * At app start. The pretend party never survives. A game this phone was hosting is
+ * offered for resuming if it was going on within the last 30 minutes; otherwise
+ * it's deleted. Same window for a party this phone had joined.
+ */
+export async function checkLeftoverParties(): Promise<void> {
+  deleteLeftoverPartyDb(PRETEND_PARTY_DB).catch(() => {});
+  if (current) return;
+  const now = Date.now();
+
+  const raw = await peekPartyDb(PARTY_DB).catch(() => null);
+  let snap: Snapshot | null = null;
+  try {
+    snap = raw ? (JSON.parse(raw) as Snapshot) : null;
+  } catch {
+    snap = null;
+  }
+  const st = snap?.state;
+  if (snap && st && st.phase !== 'ended' && now - snap.savedAt < RESUME_WINDOW_MS) {
+    savedParty = { name: st.name, savedAt: snap.savedAt, phase: st.phase, players: st.players.length };
+  } else {
+    savedParty = null;
+    if (raw) await deleteLeftoverPartyDb(PARTY_DB).catch(() => {});
+  }
+
+  try {
+    const r = JSON.parse((await AsyncStorage.getItem(REMEMBERED_KEY)) ?? 'null') as RememberedParty | null;
+    remembered = r && typeof r.name === 'string' && typeof r.code === 'string' && now - r.at < RESUME_WINDOW_MS ? r : null;
+    if (!remembered) await AsyncStorage.removeItem(REMEMBERED_KEY);
+  } catch {
+    remembered = null;
+  }
+  bump();
+}
+
+/** Pick up the game this phone was hosting. Null if it couldn't be read. */
+export async function resumeParty(): Promise<PartySession | null> {
+  if (current) await endParty();
+  savedParty = null;
+  const h = await PartyHost.resume();
+  if (!h) {
+    bump();
+    return null;
+  }
+  const t = getTransport();
+  const session = new HostSession(h, t?.kind === 'nearby' ? t : null);
+  setCurrent(session);
+  if (t?.kind === 'nearby') await session.retry();
+  return session;
+}
+
+export async function discardSavedParty(): Promise<void> {
+  savedParty = null;
+  bump();
+  await deleteLeftoverPartyDb(PARTY_DB).catch(() => {});
+}
+
 
 function subscribe(fn: () => void): () => void {
   listeners.add(fn);
@@ -197,6 +304,16 @@ const getVersion = () => version;
 export function useParty(): PartySession | null {
   useSyncExternalStore(subscribe, getVersion, getVersion);
   return current;
+}
+
+export function useSavedParty(): SavedParty | null {
+  useSyncExternalStore(subscribe, getVersion, getVersion);
+  return savedParty;
+}
+
+export function useRememberedParty(): RememberedParty | null {
+  useSyncExternalStore(subscribe, getVersion, getVersion);
+  return remembered;
 }
 
 /** What `me` sees in the current party, or null when there is none. */

@@ -14,7 +14,8 @@ export const PARTY_DB = 'party.db';
 export const PRETEND_PARTY_DB = 'pretend-party.db';
 
 export interface PartyDb {
-  addNotes(notes: PoolNote[]): Promise<void>;
+  /** keepExisting: leave notes already in the pool as they are (adding mid-game), instead of replacing them. */
+  addNotes(notes: PoolNote[], opts?: { keepExisting?: boolean }): Promise<void>;
   removeContributor(playerId: string): Promise<void>;
   /** Total and unplayed notes, overall and per contributor. */
   counts(): Promise<{ total: number; left: number; byPlayer: Record<string, number> }>;
@@ -24,8 +25,31 @@ export interface PartyDb {
   /** Empty the pool (Play again). */
   clearPool(): Promise<void>;
   saveState(json: string): Promise<void>;
+  /** The last saved game (see PartyHost.resume), or null. */
+  loadState(): Promise<string | null>;
   /** Close and delete the file. */
   destroy(): Promise<void>;
+}
+
+/**
+ * The saved game in a party file left behind (the app closed mid-party), without
+ * keeping it open. Null when there's none; an empty or broken file is deleted.
+ */
+export async function peekPartyDb(name: string = PARTY_DB): Promise<string | null> {
+  let value: string | null = null;
+  try {
+    const db = await SQLite.openDatabaseAsync(name);
+    try {
+      const table = await db.getFirstAsync<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'kv'");
+      if (table) value = (await db.getFirstAsync<{ value: string }>('SELECT value FROM kv WHERE key = ?', ['state']))?.value ?? null;
+    } finally {
+      await db.closeAsync();
+    }
+  } catch {
+    value = null;
+  }
+  if (!value) await deleteLeftoverPartyDb(name);
+  return value;
 }
 
 /** Deletes a party file left behind by a crash or a killed app. Safe to call any time that party isn't open. */
@@ -37,8 +61,9 @@ export async function deleteLeftoverPartyDb(name: string = PARTY_DB): Promise<vo
   }
 }
 
-export async function openPartyDb(name: string = PARTY_DB): Promise<PartyDb> {
-  await deleteLeftoverPartyDb(name);
+/** keep: open the file as it is (resuming); otherwise any old file is deleted first. */
+export async function openPartyDb(name: string = PARTY_DB, opts?: { keep?: boolean }): Promise<PartyDb> {
+  if (!opts?.keep) await deleteLeftoverPartyDb(name);
   const db = await SQLite.openDatabaseAsync(name);
   await db.execAsync(`
     PRAGMA journal_mode = WAL;
@@ -54,10 +79,11 @@ export async function openPartyDb(name: string = PARTY_DB): Promise<PartyDb> {
 
   let open = true;
   return {
-    async addNotes(notes) {
+    async addNotes(notes, opts) {
       if (!notes.length) return;
+      const verb = opts?.keepExisting ? 'INSERT OR IGNORE' : 'INSERT OR REPLACE';
       await db.withTransactionAsync(async () => {
-        const stmt = await db.prepareAsync('INSERT OR REPLACE INTO pool (id, contributor, used, data) VALUES (?, ?, 0, ?)');
+        const stmt = await db.prepareAsync(`${verb} INTO pool (id, contributor, used, data) VALUES (?, ?, 0, ?)`);
         try {
           for (const n of notes) await stmt.executeAsync([n.id, n.contributor, JSON.stringify(n)]);
         } finally {
@@ -95,6 +121,10 @@ export async function openPartyDb(name: string = PARTY_DB): Promise<PartyDb> {
     async saveState(json) {
       if (!open) return;
       await db.runAsync('INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)', ['state', json]);
+    },
+    async loadState() {
+      const row = await db.getFirstAsync<{ value: string }>('SELECT value FROM kv WHERE key = ?', ['state']);
+      return row?.value ?? null;
     },
     async destroy() {
       if (!open) return;

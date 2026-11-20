@@ -13,11 +13,16 @@ export const PRETEND_PARTY_DB = 'pretend-party.db';
 
 export async function deleteLeftoverPartyDb(_name?: string): Promise<void> {}
 
-export async function openPartyDb(_name?: string): Promise<PartyDb> {
+/** The web preview keeps nothing between page loads, so there's never a party to resume. */
+export async function peekPartyDb(_name?: string): Promise<string | null> {
+  return null;
+}
+
+export async function openPartyDb(_name?: string, _opts?: { keep?: boolean }): Promise<PartyDb> {
   const pool = new Map<string, { note: PoolNote; used: boolean }>();
   return {
-    async addNotes(notes) {
-      for (const n of notes) pool.set(n.id, { note: n, used: false });
+    async addNotes(notes, opts) {
+      for (const n of notes) if (!opts?.keepExisting || !pool.has(n.id)) pool.set(n.id, { note: n, used: false });
     },
     async removeContributor(playerId) {
       for (const [id, row] of pool) if (row.note.contributor === playerId) pool.delete(id);
@@ -43,6 +48,9 @@ export async function openPartyDb(_name?: string): Promise<PartyDb> {
       pool.clear();
     },
     async saveState() {},
+    async loadState() {
+      return null;
+    },
     async destroy() {
       pool.clear();
     },

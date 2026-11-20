@@ -42,7 +42,10 @@ export default function LobbyScreen() {
     view.players.length < MIN_PLAYERS
       ? `Needs at least ${MIN_PLAYERS} players. Add a pretend player to try it.`
       : !everyoneReady
-        ? 'Waiting for everyone to be ready.'
+        ? `Waiting for ${view.players
+            .filter((p) => !p.ready)
+            .map((p) => (p.id === phoneId ? 'you' : p.name))
+            .join(', ')} to add notes (or tap Play without adding notes).`
         : view.summary.notes === 0
           ? 'Nobody has added any notes yet.'
           : null;

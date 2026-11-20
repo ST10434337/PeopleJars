@@ -5,7 +5,18 @@
  * host keeps the score).
  */
 import type { Peer, Transport, Unsubscribe } from '../nearby/transport';
-import { DeniedReason, PARTY_TAG, PARTY_VERSION, parseLobbyName, Reassembler, ToHost, ToPlayer, toWire } from './protocol';
+import {
+  DeniedReason,
+  HEARTBEAT_MS,
+  HEARTBEAT_TIMEOUT_MS,
+  PARTY_TAG,
+  PARTY_VERSION,
+  parseLobbyName,
+  Reassembler,
+  ToHost,
+  ToPlayer,
+  toWire,
+} from './protocol';
 import type { Contribution, PartyAction, PartyView } from './types';
 
 export type ClientStatus = 'idle' | 'joining' | 'in' | 'lost' | 'rejoining' | 'ended';
@@ -23,6 +34,8 @@ export class PartyClient {
   readonly role = 'player' as const;
   status: ClientStatus = 'idle';
   lobbies: Lobby[] = [];
+  /** The host's party version, from its last refusal (hosts before version 2 didn't say, so 1). */
+  hostVersion: number | null = null;
   private view: PartyView | null = null;
   private history: PartyView['history'] = [];
   private listeners = new Set<() => void>();
@@ -35,6 +48,9 @@ export class PartyClient {
   private joinTimer: ReturnType<typeof setTimeout> | null = null;
   private pending = new Map<string, { resolve: (r: { added: number; skipped: number }) => void; reject: (e: Error) => void }>();
   private counter = 0;
+  /** When anything last arrived from the host. */
+  private lastHeard = 0;
+  private beat: ReturnType<typeof setInterval> | null = null;
 
   constructor(
     private transport: Transport,
@@ -43,6 +59,11 @@ export class PartyClient {
 
   get kind() {
     return this.transport.kind;
+  }
+
+  /** The party this phone joined: remembered so it can rejoin after the app restarts. */
+  get joined(): { name: string; code: string } | null {
+    return this.lobby && this.code ? { name: this.lobby.name, code: this.code } : null;
   }
 
   subscribe(fn: () => void): () => void {
@@ -59,6 +80,17 @@ export class PartyClient {
   private listen() {
     if (this.subs.length) return;
     const t = this.transport;
+    // The host pings every few seconds. Silence for longer than that means the connection is gone,
+    // even if Android hasn't said so yet.
+    this.beat = setInterval(() => {
+      if (this.status === 'in' && Date.now() - this.lastHeard > HEARTBEAT_TIMEOUT_MS) {
+        const peer = this.hostPeer;
+        this.hostPeer = null;
+        this.status = 'lost';
+        this.changed();
+        if (peer) this.transport.disconnect(peer).catch(() => {});
+      }
+    }, HEARTBEAT_MS);
     this.subs = [
       t.onPeerFound((p) => this.found(p)),
       t.onPeerLost(({ peerId }) => {
@@ -82,6 +114,7 @@ export class PartyClient {
       }),
       t.onTextReceived(({ peerId, text }) => {
         if (peerId !== this.hostPeer) return;
+        this.lastHeard = Date.now();
         const m = this.reassembler.take(peerId, text);
         if (m) this.handle(m as ToPlayer);
       }),
@@ -169,9 +202,18 @@ export class PartyClient {
   private handle(m: ToPlayer) {
     switch (m.t) {
       case 'welcome':
+        this.lastHeard = Date.now();
         this.finishJoin('ok');
         break;
+      case 'ping':
+        try {
+          this.send({ t: 'pong' });
+        } catch {
+          // Not connected any more; the heartbeat check will notice.
+        }
+        break;
       case 'denied':
+        this.hostVersion = typeof m.v === 'number' ? m.v : 1;
         this.finishJoin(m.reason);
         break;
       case 'history':
@@ -257,6 +299,8 @@ export class PartyClient {
       }
     }
     if (this.joinTimer) clearTimeout(this.joinTimer);
+    if (this.beat) clearInterval(this.beat);
+    this.beat = null;
     this.subs.forEach((off) => off());
     this.subs = [];
     this.listeners.clear();

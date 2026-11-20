@@ -5,7 +5,19 @@
  */
 import type { Transport, Unsubscribe } from '../nearby/transport';
 import type { PartyHost } from './host';
-import { DeniedReason, lobbyName, PARTY_TAG, PARTY_VERSION, Reassembler, ToHost, ToPlayer, toWire, WireView } from './protocol';
+import {
+  DeniedReason,
+  HEARTBEAT_MS,
+  HEARTBEAT_TIMEOUT_MS,
+  lobbyName,
+  PARTY_TAG,
+  PARTY_VERSION,
+  Reassembler,
+  ToHost,
+  ToPlayer,
+  toWire,
+  WireView,
+} from './protocol';
 import type { Contribution, PartyAction } from './types';
 
 /** How long a phone may stay connected without saying who it is. */
@@ -16,6 +28,8 @@ interface PeerState {
   lastView: string;
   historySent: number;
   joinTimer: ReturnType<typeof setTimeout> | null;
+  /** When anything last arrived from this phone. */
+  lastHeard: number;
 }
 
 export class PartyHostLink {
@@ -23,6 +37,7 @@ export class PartyHostLink {
   private reassembler = new Reassembler();
   private subs: Unsubscribe[] = [];
   private stopped = false;
+  private beat: ReturnType<typeof setInterval> | null = null;
 
   constructor(
     private host: PartyHost,
@@ -44,22 +59,38 @@ export class PartyHostLink {
           lastView: '',
           historySent: 0,
           joinTimer: setTimeout(() => this.hangUp(p.peerId), JOIN_TIMEOUT_MS),
+          lastHeard: Date.now(),
         });
       }),
       t.onDisconnected(({ peerId }) => this.dropped(peerId)),
       t.onTextReceived(({ peerId, text }) => {
+        const st = this.peers.get(peerId);
+        if (st) st.lastHeard = Date.now();
         const m = this.reassembler.take(peerId, text);
         if (m) this.handle(peerId, m as ToHost);
       }),
       this.host.subscribe(() => this.syncAll()),
     ];
     await t.startAdvertise(lobbyName(this.host.raw.name));
+    this.beat = setInterval(() => this.heartbeat(), HEARTBEAT_MS);
+  }
+
+  /** Ping everyone; hang up on any phone that has gone quiet (it then counts as away and can rejoin). */
+  private heartbeat() {
+    const now = Date.now();
+    for (const [peerId, st] of [...this.peers]) {
+      if (!st.phoneId) continue;
+      if (now - st.lastHeard > HEARTBEAT_TIMEOUT_MS) this.hangUp(peerId);
+      else this.send(peerId, { t: 'ping' });
+    }
   }
 
   /** Tells everyone the party is over and hangs up. */
   async stop(): Promise<void> {
     if (this.stopped) return;
     this.stopped = true;
+    if (this.beat) clearInterval(this.beat);
+    this.beat = null;
     for (const [peerId, st] of this.peers) if (st.phoneId) this.send(peerId, { t: 'bye' });
     this.subs.forEach((off) => off());
     this.subs = [];
@@ -84,7 +115,7 @@ export class PartyHostLink {
   }
 
   private deny(peerId: string, reason: DeniedReason) {
-    this.send(peerId, { t: 'denied', reason });
+    this.send(peerId, { t: 'denied', reason, v: PARTY_VERSION });
     setTimeout(() => this.hangUp(peerId), 600);
   }
 
@@ -131,6 +162,8 @@ export class PartyHostLink {
         .contribute(phoneId, safe)
         .then((r) => this.send(peerId, { t: 'contributed', id: m.id, ...r }))
         .catch((e) => this.send(peerId, { t: 'contributed', id: m.id, added: 0, skipped: 0, error: e instanceof Error ? e.message : String(e) }));
+    } else if (m.t === 'pong') {
+      // Still here: noted when it arrived.
     } else if (m.t === 'leave') {
       st.phoneId = null;
       this.host.setAway(phoneId, true).catch(() => {});

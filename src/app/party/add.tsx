@@ -67,8 +67,8 @@ export default function AddNotesScreen() {
       </EmptyState>
     );
   }
-  if (view.phase !== 'lobby') {
-    return <EmptyState icon="sparkles-outline" title="The game has started" body="Notes can only be added in the lobby." />;
+  if (view.phase === 'ended') {
+    return <EmptyState icon="sparkles-outline" title="The game is over" body="Notes can be added again after Play again." />;
   }
 
   const players = view.people.filter((p) => p.isPlayer);

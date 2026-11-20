@@ -3,7 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useMemo } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
-import { cleanUpAfterCrash } from '@/lib/party/session';
+import { checkLeftoverParties } from '@/lib/party/session';
 import { StoreProvider, useData } from '@/lib/store';
 import { colors } from '@/lib/theme';
 
@@ -56,9 +56,9 @@ function Screens() {
 }
 
 export default function RootLayout() {
-  // A party database still on disk at start-up was left by a crash or a killed app: delete it.
+  // A party left behind when the app closed: offer to resume (within 30 minutes) or delete it.
   useEffect(() => {
-    cleanUpAfterCrash();
+    checkLeftoverParties().catch(() => {});
   }, []);
   return (
     <StoreProvider>

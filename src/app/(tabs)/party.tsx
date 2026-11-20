@@ -5,15 +5,26 @@ import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Button, Card, EmptyState } from '@/components/ui';
 import { confirm, notify } from '@/lib/confirm';
+import { minutesAgo } from '@/lib/dates';
 import { getTransport } from '@/lib/nearby';
-import { endParty, hostParty, joinTransport, useParty, usePartyView } from '@/lib/party/session';
+import {
+  discardSavedParty,
+  endParty,
+  forgetRememberedParty,
+  hostParty,
+  joinTransport,
+  resumeParty,
+  useParty,
+  usePartyView,
+  useRememberedParty,
+  useSavedParty,
+} from '@/lib/party/session';
 import { useData, useMe, useSettings } from '@/lib/store';
 import { colors, radius, space } from '@/lib/theme';
 
 /**
- * The Party tab: host a Jar Party (with pretend players for now: joining
- * friends' phones is step 6 in docs/ROADMAP.md), or get back to the one
- * you're in.
+ * The Party tab: host or join a Jar Party, get back to the one you're in, or
+ * pick one up again after the app closed (resume as host, rejoin as a player).
  */
 export default function PartyScreen() {
   const { peopleById } = useData();
@@ -27,6 +38,8 @@ export default function PartyScreen() {
   const [nearby] = useState(() => getTransport()?.kind === 'nearby');
   const [canJoin] = useState(() => !!joinTransport());
   const [busy, setBusy] = useState(false);
+  const saved = useSavedParty();
+  const remembered = useRememberedParty();
 
   if (!me) {
     return (
@@ -46,6 +59,17 @@ export default function PartyScreen() {
       router.push('/party/lobby');
     } catch (e) {
       notify('Couldn’t start the party', e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const resume = async () => {
+    setBusy(true);
+    try {
+      const session = await resumeParty();
+      if (session) router.push('/party/lobby');
+      else notify('Couldn’t pick the party up again', 'It may have been too long ago. Host a new one.');
     } finally {
       setBusy(false);
     }
@@ -96,6 +120,36 @@ export default function PartyScreen() {
           Nothing is kept when the game ends.
         </Text>
       </View>
+
+      {saved ? (
+        <Card style={[styles.resume, { gap: space.md }]}>
+          <Text style={styles.cardTitle}>Pick up “{saved.name}”?</Text>
+          <Text style={styles.hint}>
+            The app closed {minutesAgo(saved.savedAt)} while you were hosting ({saved.phase === 'playing' ? 'mid-game' : 'in the lobby'}, {saved.players}{' '}
+            players). Resume and everyone’s phones can rejoin with their scores. Otherwise it’s deleted after 30 minutes.
+          </Text>
+          <View style={styles.row}>
+            <Button label="Discard" variant="ghost" disabled={busy} onPress={() => discardSavedParty().catch(() => {})} />
+            <Button label={busy ? 'Resuming…' : 'Resume'} icon="play" disabled={busy} onPress={resume} style={{ flex: 1 }} />
+          </View>
+        </Card>
+      ) : null}
+
+      {remembered && canJoin ? (
+        <Card style={[styles.resume, { gap: space.md }]}>
+          <Text style={styles.cardTitle}>Rejoin “{remembered.name}”?</Text>
+          <Text style={styles.hint}>You were in it {minutesAgo(remembered.at)}. Rejoining keeps your score.</Text>
+          <View style={styles.row}>
+            <Button label="Forget it" variant="ghost" onPress={forgetRememberedParty} />
+            <Button
+              label="Rejoin"
+              icon="refresh"
+              onPress={() => router.push({ pathname: '/party/join', params: { rejoin: '1' } })}
+              style={{ flex: 1 }}
+            />
+          </View>
+        </Card>
+      ) : null}
 
       <Card style={{ gap: space.md }}>
         <Text style={styles.cardTitle}>Host a party</Text>
@@ -149,4 +203,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.bg,
   },
   hint: { fontSize: 13, color: colors.sub, lineHeight: 18 },
+  resume: { borderColor: colors.accent, backgroundColor: '#FFF9F4' },
+  row: { flexDirection: 'row', gap: space.sm },
 });

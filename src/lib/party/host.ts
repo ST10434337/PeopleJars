@@ -25,6 +25,25 @@ import type {
 import { DEFAULT_PARTY_SETTINGS, MAX_PLAYERS, MIN_PLAYERS } from './types';
 import { answerOf, autoMasks, defaultAskLine, isAskable, maskQuestion } from './words';
 
+/** What party.db keeps so a host can resume after the app closes. */
+export interface Snapshot {
+  v: 1;
+  savedAt: number;
+  state: PartyState;
+  refs: [string, string[]][];
+  picks: [string, string[]][];
+  played: string[];
+}
+
+/**
+ * Guesses: the guesser's phone counts down 3 seconds before locking. The host locks a
+ * guess 4 seconds after its last change anyway, in case the lock never arrives.
+ */
+const GUESS_AUTO_LOCK_MS = 4_000;
+
+/** How long a reader whose phone dropped out has to come back before their turn passes on. */
+const READER_GRACE_MS = 30_000;
+
 let counter = 0;
 const newId = (prefix: string) => `${prefix}${Date.now().toString(36)}${(counter++).toString(36)}`;
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, Math.round(v)));
@@ -110,6 +129,54 @@ export class PartyHost {
     return new PartyHost(await openPartyDb(opts.dbName), name, host, opts);
   }
 
+  /**
+   * Picks up a game this phone was hosting when the app closed (saved in party.db on
+   * every change). Everyone else counts as away until their phone rejoins. Null when
+   * there's nothing to resume.
+   */
+  static async resume(): Promise<PartyHost | null> {
+    const db = await openPartyDb(undefined, { keep: true });
+    let snap: Snapshot | null = null;
+    try {
+      const raw = await db.loadState();
+      snap = raw ? (JSON.parse(raw) as Snapshot) : null;
+    } catch {
+      snap = null;
+    }
+    const st = snap?.state;
+    const hostPlayer = st?.players?.find((p) => p.id === st.hostId);
+    if (!snap || !st || !hostPlayer || st.phase === 'ended') {
+      await db.destroy();
+      return null;
+    }
+    const h = new PartyHost(db, st.name, { id: hostPlayer.id, name: hostPlayer.name }, { code: st.code });
+    h.state = { ...st, players: st.players.map((p) => (p.isHost || p.isBot ? p : { ...p, away: true })) };
+    h.refs = new Map((snap.refs ?? []).map(([k, v]) => [k, new Set(v)]));
+    h.picks = new Map(snap.picks ?? []);
+    h.played = new Set(snap.played ?? []);
+    h.changed(); // saves, refreshes screens and wakes pretend players up
+    // Everyone else is away until their phone rejoins. If it's one of them reading, they get the
+    // same grace as a dropped reader before their turn passes on.
+    const reader = h.reader();
+    if (h.state.phase === 'playing' && reader?.away && (h.state.stage === 'draw' || h.state.stage === 'preparing')) {
+      h.passTurnLater(reader.id);
+    }
+    return h;
+  }
+
+  /** Everything needed to resume: the game, plus the bookkeeping for Play again and the people in the notes. */
+  private snapshot(): string {
+    const snap: Snapshot = {
+      v: 1,
+      savedAt: Date.now(),
+      state: this.state,
+      refs: [...this.refs].map(([k, v]) => [k, [...v]]),
+      picks: [...this.picks],
+      played: [...this.played],
+    };
+    return JSON.stringify(snap);
+  }
+
   // ---------------------------------------------------------------- plumbing
 
   subscribe(fn: () => void): () => void {
@@ -131,7 +198,7 @@ export class PartyHost {
 
   private changed() {
     this.version++;
-    this.db.saveState(JSON.stringify(this.state)).catch(() => {});
+    this.db.saveState(this.snapshot()).catch(() => {});
     for (const fn of [...this.listeners]) fn();
     this.runBots();
   }
@@ -241,7 +308,9 @@ export class PartyHost {
       if (known.away) this.setAwayNow(id, false);
       return 'ok';
     }
-    if (s.phase !== 'lobby') return 'started';
+    // New players can join until the game is over. Mid-game they guess from the next note
+    // and get one reading turn, at the end.
+    if (s.phase === 'ended') return 'started';
     if (s.players.length >= MAX_PLAYERS) return 'full';
     const clean = name.trim().replace(/\s+/g, ' ').slice(0, 40) || 'Friend';
     const taken = new Set(s.players.map((p) => p.name.toLowerCase()));
@@ -255,12 +324,13 @@ export class PartyHost {
         isHost: false,
         isBot: false,
         away: false,
-        ready: false,
+        ready: s.phase === 'playing',
         notes: 0,
         score: 0,
         color: personColors[s.players.length % personColors.length],
       },
     ];
+    if (s.phase === 'playing') s.order = [...s.order, id];
     this.changed();
     return 'ok';
   }
@@ -291,12 +361,7 @@ export class PartyHost {
       const reader = this.reader();
       const q = s.question;
       if (reader?.id === id && (s.stage === 'draw' || s.stage === 'preparing')) {
-        // Their turn passes to the next reader. A note they were preparing goes back in the pool.
-        s.question = null;
-        s.stage = 'draw';
-        s.turn++;
-        s.inTurn = 0;
-        if (s.turn >= s.order.length || s.poolLeft <= 0) s.phase = 'ended';
+        this.passTurnLater(id);
       } else if (reader?.id === id && s.stage === 'guessing') {
         this.revealNow(); // everyone sees the answer; the host carries on from there
       } else if (q && s.stage === 'guessing' && this.allGuessed()) {
@@ -306,12 +371,55 @@ export class PartyHost {
     this.changed();
   }
 
-  /** Everyone who should guess (not the reader, not away) has. */
+  /**
+   * The reader's phone dropped out while choosing a note: give them a little while
+   * to come back (a blip, or everyone rejoining after the host resumed), then pass
+   * their turn to the next reader. A note they were preparing goes back in the pool.
+   */
+  private passTurnLater(id: string) {
+    const turn = this.state.turn;
+    this.later(`pass:${id}:${turn}`, READER_GRACE_MS, () => {
+      this.enqueue(async () => {
+        const s = this.state;
+        const reader = this.reader();
+        if (s.phase !== 'playing' || s.turn !== turn || reader?.id !== id || !reader.away) return;
+        if (s.stage !== 'draw' && s.stage !== 'preparing') return;
+        s.question = null;
+        s.stage = 'draw';
+        s.turn++;
+        s.inTurn = 0;
+        if (s.turn >= s.order.length || s.poolLeft <= 0) s.phase = 'ended';
+        this.changed();
+      }).catch(() => {});
+    });
+  }
+
+  /** Everyone who should guess (not the reader, not away) has, and their guess is locked. */
   private allGuessed(): boolean {
     const q = this.state.question;
     const reader = this.reader();
     if (!q) return false;
-    return this.state.players.filter((p) => p.id !== reader?.id && !p.away).every((p) => q.guesses[p.id]);
+    return this.state.players
+      .filter((p) => p.id !== reader?.id && !p.away)
+      .every((p) => q.guesses[p.id] && q.locked?.[p.id]);
+  }
+
+  /**
+   * A guess counts from the first tap but stays changeable for a moment. The guesser's
+   * phone locks it after its 3-second countdown; this locks it anyway shortly after the
+   * last change, in case that message never comes (the phone dropped out).
+   */
+  private autoLockLater(poolId: string, playerId: string, changedAt: number) {
+    this.later(`autolock:${poolId}:${playerId}:${changedAt}`, GUESS_AUTO_LOCK_MS, () => {
+      this.enqueue(async () => {
+        const q = this.state.question;
+        if (!q || q.poolId !== poolId || this.state.stage !== 'guessing') return;
+        if (q.changedAt?.[playerId] !== changedAt || !q.guesses[playerId] || q.locked?.[playerId]) return;
+        q.locked = { ...q.locked, [playerId]: true };
+        if (this.allGuessed()) this.revealNow();
+        this.changed();
+      }).catch(() => {});
+    });
   }
 
   /** This player's previous picks that haven't been played, for pre-ticking (Play again). */
@@ -327,9 +435,12 @@ export class PartyHost {
     return this.enqueue(async () => {
       const s = this.state;
       const me = this.player(playerId);
-      if (!me || s.phase !== 'lobby') throw new Error('Notes can only be added in the lobby.');
+      const inGame = s.phase === 'playing';
+      if (!me || (s.phase !== 'lobby' && !inGame)) throw new Error('The game is over, so notes can’t be added.');
 
-      await this.db.removeContributor(playerId);
+      // In the lobby, adding notes replaces what you added before. Mid-game it only adds:
+      // notes already in the pool (or already played) stay as they are.
+      if (!inGame) await this.db.removeContributor(playerId);
 
       // Their people → session ids. New not-here people are reused if this player added that name before.
       const target: Record<string, string> = {};
@@ -359,7 +470,7 @@ export class PartyHost {
       let skipped = 0;
       for (const raw of c.notes) {
         const note: Entry = mapPeople(raw, (localId) => target[localId] ?? null);
-        if (!isAskable(note) || (note.explicit && !s.settings.allowExplicit)) {
+        if (!isAskable(note) || (note.explicit && !s.settings.allowExplicit) || (inGame && this.played.has(`${playerId}|${raw.id}`))) {
           skipped++;
           continue;
         }
@@ -374,13 +485,22 @@ export class PartyHost {
         }
         rows.push({ id: `${playerId}|${raw.id}`, contributor: playerId, sourceId: raw.id, note: { ...note, starred: false }, localNames });
       }
-      await this.db.addNotes(rows);
-      this.refs.set(playerId, used);
-      this.picks.set(
-        playerId,
-        c.notes.map((n) => n.id),
-      );
-      s.players = s.players.map((p) => (p.id === playerId ? { ...p, notes: rows.length, ready: true } : p));
+      await this.db.addNotes(rows, { keepExisting: inGame });
+      if (inGame) {
+        this.refs.set(playerId, new Set([...(this.refs.get(playerId) ?? []), ...used]));
+        this.picks.set(playerId, [...new Set([...(this.picks.get(playerId) ?? []), ...c.notes.map((n) => n.id)])]);
+        const counts = await this.db.counts();
+        s.poolLeft = counts.left;
+        s.poolTotal = counts.total;
+        s.players = s.players.map((p) => (p.id === playerId ? { ...p, notes: counts.byPlayer[playerId] ?? 0, ready: true } : p));
+      } else {
+        this.refs.set(playerId, used);
+        this.picks.set(
+          playerId,
+          c.notes.map((n) => n.id),
+        );
+        s.players = s.players.map((p) => (p.id === playerId ? { ...p, notes: rows.length, ready: true } : p));
+      }
       this.changed();
       return { added: rows.length, skipped };
     });
@@ -499,17 +619,38 @@ export class PartyHost {
         q.answer = answer;
         q.masks = Array.isArray(a.masks) ? a.masks.filter((k) => typeof k === 'string').slice(0, 2000) : q.masks;
         q.guesses = {};
+        q.locked = {};
+        q.changedAt = {};
         await this.markPlayed(q);
         s.stage = 'guessing';
         break;
       }
       case 'guess': {
         const q = s.question;
-        if (!q || s.stage !== 'guessing' || isReader || q.guesses[playerId]) return;
+        if (!q || s.stage !== 'guessing' || isReader || q.locked?.[playerId]) return;
         const valid = this.player(a.personId) || s.notHere.some((x) => x.id === a.personId);
         if (!valid) return;
+        // Changeable until locked: the phone's 3-second countdown (or this host's auto-lock) ends it.
+        const now = Date.now();
         q.guesses = { ...q.guesses, [playerId]: a.personId };
+        q.changedAt = { ...q.changedAt, [playerId]: now };
+        if (a.lock) q.locked = { ...q.locked, [playerId]: true };
+        else this.autoLockLater(q.poolId, playerId, now);
         if (this.allGuessed()) this.revealNow();
+        break;
+      }
+      case 'lockGuess': {
+        const q = s.question;
+        if (!q || s.stage !== 'guessing' || !q.guesses[playerId] || q.locked?.[playerId]) return;
+        q.locked = { ...q.locked, [playerId]: true };
+        if (this.allGuessed()) this.revealNow();
+        break;
+      }
+      case 'unguess': {
+        const q = s.question;
+        if (!q || s.stage !== 'guessing' || !q.guesses[playerId] || q.locked?.[playerId]) return;
+        const { [playerId]: _taken, ...rest } = q.guesses;
+        q.guesses = rest;
         break;
       }
       case 'reveal': {
@@ -538,7 +679,8 @@ export class PartyHost {
         if (!isHost || s.phase !== 'ended') return;
         await this.db.clearPool();
         this.refs.clear();
-        s.players = s.players.map((p) => ({ ...p, ready: false, notes: 0, score: 0 }));
+        // Anyone who left (or whose phone dropped out) isn't carried into the new lobby; they can join it again.
+        s.players = s.players.filter((p) => !p.away).map((p) => ({ ...p, ready: false, notes: 0, score: 0 }));
         s.notHere = [];
         s.order = [];
         s.turn = 0;
@@ -649,7 +791,7 @@ export class PartyHost {
           const right = Math.random() < 0.45;
           const wrong = options.filter((o) => o !== q.answer);
           const pick = right || !wrong.length ? q.answer : wrong[Math.floor(Math.random() * wrong.length)];
-          this.act(bot.id, { t: 'guess', personId: pick }).catch(() => {});
+          this.act(bot.id, { t: 'guess', personId: pick, lock: true }).catch(() => {});
         });
       }
     }
@@ -720,6 +862,8 @@ export class PartyHost {
       question: showQuestion ? maskQuestion(q.note, q.askLineId, q.answer, q.masks, this.nameOf) : null,
       myGuess: q?.guesses[me] ? this.option(q.guesses[me]) : null,
       guessed: q ? guessers.filter((p) => q.guesses[p.id]).length : 0,
+      myGuessLocked: !!q?.locked?.[me],
+      choosing: q && s.stage === 'guessing' ? guessers.filter((p) => q.guesses[p.id] && !q.locked?.[p.id]).map((p) => p.name) : [],
       guessers: guessers.length,
       waitingFor: q && s.stage === 'guessing' ? guessers.filter((p) => !q.guesses[p.id]).map((p) => p.name) : [],
       reveal:

@@ -85,8 +85,12 @@ export interface Question {
   answer: string;
   /** Hidden words (see words.ts for the keys). */
   masks: string[];
-  /** Player id → session id they guessed. */
+  /** Player id → session id they guessed (locked or still changeable). */
   guesses: Record<string, string>;
+  /** Player id → true once their guess is locked. Auto-reveal waits for everyone's to be. */
+  locked?: Record<string, boolean>;
+  /** Player id → when they last changed their guess (the host locks it a few seconds later). */
+  changedAt?: Record<string, number>;
 }
 
 export type Stage = 'draw' | 'preparing' | 'guessing' | 'revealed';
@@ -134,7 +138,12 @@ export type PartyAction =
   | { t: 'draw' }
   | { t: 'skip' }
   | { t: 'lockIn'; askLineId: string | null; masks: string[] }
-  | { t: 'guess'; personId: string }
+  /** Choose (or change to) a person. Counts straight away; lock: true locks it too (pretend players). */
+  | { t: 'guess'; personId: string; lock?: boolean }
+  /** Lock your guess now (the countdown ended, or Lock in now). */
+  | { t: 'lockGuess' }
+  /** Take back a guess that isn't locked yet. */
+  | { t: 'unguess' }
   | { t: 'reveal' }
   | { t: 'next' }
   | { t: 'end' }
@@ -222,6 +231,10 @@ export interface PartyView {
   guessers: number;
   /** Who still has to guess. */
   waitingFor: string[];
+  /** Your guess is locked (can't change any more). */
+  myGuessLocked: boolean;
+  /** Who has chosen but whose guess isn't locked yet. */
+  choosing: string[];
   reveal: Reveal | null;
   history: {
     n: number;

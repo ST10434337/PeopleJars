@@ -92,22 +92,25 @@ export function QuestionCard({ q, large }: { q: MaskedQuestion; large?: boolean 
 /** Everyone a guess can name: players first, then people who aren't here. */
 export function GuessList({
   people,
-  myGuess,
+  selectedId,
+  locked,
   onGuess,
   me,
 }: {
   people: GuessOption[];
-  myGuess: GuessOption | null;
+  /** The person currently chosen (locked or not). */
+  selectedId: string | null;
+  /** The guess can't change any more. */
+  locked: boolean;
   onGuess: (id: string) => void;
   me: string;
 }) {
   const [query, setQuery] = useState('');
   const q = query.trim().toLowerCase();
   const shown = people.filter((p) => !q || p.name.toLowerCase().includes(q));
-  const locked = !!myGuess;
 
   const row = (p: GuessOption) => {
-    const chosen = myGuess?.id === p.id;
+    const chosen = selectedId === p.id;
     return (
       <Pressable
         key={p.id}
@@ -207,6 +210,32 @@ export function PartyBanner({ party }: { party: PartySession }) {
   return null;
 }
 
+/**
+ * Everyone in the game at a glance, with a dot: green when their phone is
+ * connected, grey when it has dropped out. No pop-ups; just there to look at.
+ */
+export function PlayerDots({ players, me }: { players: Player[]; me: string }) {
+  return (
+    <View style={styles.dots}>
+      {players.map((p) => (
+        <View
+          key={p.id}
+          style={[styles.dotPlayer, p.away && { opacity: 0.5 }]}
+          accessible
+          accessibilityLabel={`${p.id === me ? 'You' : p.name}, ${p.away ? 'disconnected' : 'connected'}`}>
+          <View>
+            <Avatar name={p.name} color={p.color} size={26} />
+            <View style={[styles.dot, { backgroundColor: p.away ? colors.faint : colors.good }]} />
+          </View>
+          <Text style={styles.dotName} numberOfLines={1}>
+            {p.id === me ? 'You' : p.name}
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 /** Players by score. Ties share a place. */
 export function Leaderboard({ players, me }: { players: Player[]; me: string }) {
   const sorted = [...players].sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
@@ -297,6 +326,19 @@ export function ChoiceSheet({
 
 const styles = StyleSheet.create({
   tag: { borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 2 },
+  dots: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: space.md },
+  dotPlayer: { alignItems: 'center', width: 52, gap: 2 },
+  dot: {
+    position: 'absolute',
+    right: -2,
+    bottom: -2,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    borderWidth: 2,
+    borderColor: colors.bg,
+  },
+  dotName: { fontSize: 11, color: colors.sub, maxWidth: 52 },
   bannerCard: { gap: space.sm, borderColor: colors.explicit, backgroundColor: colors.explicitSoft },
   bannerTitle: { fontSize: 16, fontWeight: '800', color: colors.ink },
   bannerBody: { fontSize: 13.5, color: colors.sub, lineHeight: 19 },
