@@ -5,12 +5,14 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { PersonPicker } from '@/components/PersonPicker';
 import { Row, ui, useGuard } from '@/components/SettingsKit';
 import { Card, Chip } from '@/components/ui';
+import { useListName } from '@/lib/me';
 import { useActions, useData, useLock, useSettings } from '@/lib/store';
 import { colors } from '@/lib/theme';
 import { Person } from '@/lib/types';
 
 export default function HiddenSettings() {
   const { peopleById } = useData();
+  const listName = useListName();
   const settings = useSettings();
   const { hasPasscode, unlocked } = useLock();
   const { updateSettings } = useActions();
@@ -35,7 +37,7 @@ export default function HiddenSettings() {
               {hiddenPeople.map((p) => (
                 <Chip
                   key={p.id}
-                  label={`${p.name}  ×`}
+                  label={`${listName(p)}  ×`}
                   color={p.color}
                   selected
                   onPress={() => guarded(() => setHidden(settings.jarHidden.filter((x) => x !== p.id)))}

@@ -24,6 +24,7 @@ import { PasscodeModal } from '@/components/PasscodeModal';
 import { Button } from '@/components/ui';
 import { formatWhen } from '@/lib/dates';
 import { JAR_TITLE, jarCapacity, jarKinds, jarPool, JarPool, POTION_COLORS, UNLOCK_AT } from '@/lib/jars';
+import { useNoteResolve } from '@/lib/me';
 import { countTypes } from '@/lib/query';
 import { useActions, useData, useLock, useSettings } from '@/lib/store';
 import { colors, noteColors, space } from '@/lib/theme';
@@ -47,7 +48,7 @@ const SWINGS: [number, number][] = [
 ];
 
 export default function JarScreen() {
-  const { loaded, entries, people, peopleById, hiddenCount } = useData();
+  const { loaded, entries, people, hiddenCount } = useData();
   const { hasPasscode, unlocked } = useLock();
   const settings = useSettings();
   const { updateSettings } = useActions();
@@ -202,7 +203,7 @@ export default function JarScreen() {
     }, []),
   );
 
-  const resolve = (id: string | null) => (id ? peopleById[id] : undefined);
+  const resolve = useNoteResolve();
 
   const when = (e: Entry) => {
     if (!settings.jarShowDate) return '';

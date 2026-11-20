@@ -6,6 +6,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { BarChart, RankBars } from '@/components/charts';
 import { Card, EmptyState, SectionTitle, Segmented } from '@/components/ui';
 import { formatDate, MONTHS, MONTHS_LONG, WEEK_ORDER, WEEKDAYS, WEEKDAYS_LONG } from '@/lib/dates';
+import { useListName } from '@/lib/me';
 import { credits } from '@/lib/model';
 import { busiestDay, countByHour, countByMonth, countByPerson, countByWeekday, countSaid, inRange, yearsOf } from '@/lib/query';
 import { useData } from '@/lib/store';
@@ -23,6 +24,7 @@ const UNIT: Record<What, [string, string]> = {
 
 export default function StatsScreen() {
   const { entries, peopleById, hiddenCount } = useData();
+  const listName = useListName();
   const today = new Date();
   const [year, setYear] = useState(today.getFullYear());
   const [month, setMonth] = useState(today.getMonth());
@@ -148,7 +150,7 @@ export default function StatsScreen() {
                 const p = r.personId ? peopleById[r.personId] : undefined;
                 return {
                   key: r.personId ?? 'unknown',
-                  label: p?.name ?? 'Unknown',
+                  label: p ? listName(p) : 'Unknown',
                   value: r.count,
                   secondary: r.paraphrase,
                   color: p?.color ?? colors.faint,

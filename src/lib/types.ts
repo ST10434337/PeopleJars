@@ -85,6 +85,10 @@ export type PotionColor = 'purple' | 'green' | 'blue' | 'red' | 'gold';
 export type PotionShape = 'flask' | 'bottle' | 'labelled';
 
 export interface Settings {
+  /** The person who is you. null = not set. */
+  meId: string | null;
+  /** Notes credit you as "Me" and lists tag you. Off: your name everywhere. Your own profile always says Me. */
+  showMeAsMe: boolean;
   passcodeHash: string | null;
   passcodeSalt: string | null;
   /** How to read ambiguous imported dates: 16/11 (true) or 11/16 (false). */
@@ -114,6 +118,8 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
+  meId: null,
+  showMeAsMe: true,
   passcodeHash: null,
   passcodeSalt: null,
   dayFirst: true,

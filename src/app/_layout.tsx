@@ -26,6 +26,7 @@ function Screens() {
         <Stack.Screen name="person/[id]" options={{ title: 'Profile' }} />
         <Stack.Screen name="import" options={{ title: 'Import notes' }} />
         <Stack.Screen name="settings/index" options={{ title: 'Settings' }} />
+        <Stack.Screen name="settings/me" options={{ title: 'This is me' }} />
         <Stack.Screen name="settings/passcode" options={{ title: 'Passcode lock' }} />
         <Stack.Screen name="settings/jars" options={{ title: 'Jars' }} />
         <Stack.Screen name="settings/hidden" options={{ title: 'Hidden from the jars' }} />

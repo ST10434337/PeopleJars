@@ -189,6 +189,13 @@ export interface LockValue {
   unlocked: boolean;
 }
 
+export interface MeValue {
+  /** The person who is you, or null when not set (or they no longer exist). */
+  meId: string | null;
+  /** Notes say "Me" and lists tag you. Your own profile says Me either way. */
+  showMeAsMe: boolean;
+}
+
 export interface ActionsValue {
   addPerson: (name: string) => Person;
   renamePerson: (id: string, name: string) => boolean;
@@ -219,6 +226,7 @@ type StoreValue = DataValue & LockValue & ActionsValue & { settings: Settings };
 const DataContext = createContext<DataValue | null>(null);
 const SettingsContext = createContext<Settings | null>(null);
 const LockContext = createContext<LockValue | null>(null);
+const MeContext = createContext<MeValue | null>(null);
 const ActionsContext = createContext<ActionsValue | null>(null);
 
 function need<T>(v: T | null): T {
@@ -232,6 +240,8 @@ export const useData = () => need(useContext(DataContext));
 export const useSettings = () => need(useContext(SettingsContext));
 /** Whether a passcode is set and whether it has been entered. */
 export const useLock = () => need(useContext(LockContext));
+/** Which person is you. Only changes when that does, so note cards can use it cheaply. */
+export const useMe = () => need(useContext(MeContext));
 /** Every action. Never changes, so it never causes a re-render on its own. */
 export const useActions = () => need(useContext(ActionsContext));
 
@@ -392,13 +402,23 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [setSettings],
   );
 
+  /** Me follows a merge, and is cleared when that person is deleted (toId null). */
+  const remapMe = useCallback(
+    (fromId: string, toId: string | null) => {
+      if (settingsRef.current.meId !== fromId) return;
+      setSettings({ ...settingsRef.current, meId: toId });
+    },
+    [setSettings],
+  );
+
   const deletePerson = useCallback(
     (id: string) => {
       reassign(id, null);
       remapHidden(id, null);
+      remapMe(id, null);
       setPeople(peopleRef.current.filter((p) => p.id !== id));
     },
-    [reassign, remapHidden, setPeople],
+    [reassign, remapHidden, remapMe, setPeople],
   );
 
   const mergePeople = useCallback(
@@ -406,9 +426,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (fromId === intoId) return;
       reassign(fromId, intoId);
       remapHidden(fromId, intoId);
+      remapMe(fromId, intoId);
       setPeople(peopleRef.current.filter((p) => p.id !== fromId));
     },
-    [reassign, remapHidden, setPeople],
+    [reassign, remapHidden, remapMe, setPeople],
   );
 
   // ---- entries ------------------------------------------------------------
@@ -499,12 +520,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       exportedAt: new Date().toISOString(),
       people: peopleRef.current,
       entries: entriesRef.current,
+      meId: settingsRef.current.meId,
     });
   }, []);
 
   const restoreBackup = useCallback(
     (json: string) => {
-      const data = JSON.parse(json) as { app?: string; people?: Person[]; entries?: unknown[] };
+      const data = JSON.parse(json) as { app?: string; people?: Person[]; entries?: unknown[]; meId?: unknown };
       if (data.app !== 'people-jars' || !Array.isArray(data.people) || !Array.isArray(data.entries)) {
         throw new Error('That does not look like a People Jars backup.');
       }
@@ -539,15 +561,23 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
       if (addedPeople) setPeople(nextPeople);
       if (addedEntries) setEntries(nextEntries);
+      // Who Me is comes back too, but never replaces a Me already set here.
+      const currentMe = settingsRef.current.meId;
+      const backupMe = typeof data.meId === 'string' ? idMap[data.meId] : undefined;
+      if (backupMe && !(currentMe && nextPeople.some((p) => p.id === currentMe))) {
+        setSettings({ ...settingsRef.current, meId: backupMe });
+      }
       return { people: addedPeople, entries: addedEntries };
     },
-    [setEntries, setPeople],
+    [setEntries, setPeople, setSettings],
   );
 
   const eraseAll = useCallback(() => {
     setPeople([]);
     setEntries([]);
-    if (settingsRef.current.jarHidden.length) setSettings({ ...settingsRef.current, jarHidden: [] });
+    if (settingsRef.current.jarHidden.length || settingsRef.current.meId) {
+      setSettings({ ...settingsRef.current, jarHidden: [], meId: null });
+    }
   }, [setEntries, setPeople, setSettings]);
 
   // ---- derived ------------------------------------------------------------
@@ -579,6 +609,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [loaded, people, peopleById, allEntries, entries, hiddenCount],
   );
   const lockValue = useMemo<LockValue>(() => ({ hasPasscode, unlocked }), [hasPasscode, unlocked]);
+  const meId = settings.meId && peopleById[settings.meId] ? settings.meId : null;
+  const meValue = useMemo<MeValue>(() => ({ meId, showMeAsMe: settings.showMeAsMe }), [meId, settings.showMeAsMe]);
   // Every action is a stable callback, so this object is made once.
   const actions = useMemo<ActionsValue>(
     () => ({
@@ -629,7 +661,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     <ActionsContext.Provider value={actions}>
       <LockContext.Provider value={lockValue}>
         <SettingsContext.Provider value={settings}>
-          <DataContext.Provider value={data}>{children}</DataContext.Provider>
+          <MeContext.Provider value={meValue}>
+            <DataContext.Provider value={data}>{children}</DataContext.Provider>
+          </MeContext.Provider>
         </SettingsContext.Provider>
       </LockContext.Provider>
     </ActionsContext.Provider>

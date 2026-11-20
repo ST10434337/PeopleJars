@@ -9,6 +9,7 @@ import { PasscodeModal } from '@/components/PasscodeModal';
 import { PersonPicker } from '@/components/PersonPicker';
 import { Chip, EmptyState, SectionTitle, Segmented } from '@/components/ui';
 import { endOfDay, formatDate, startOfDay, startOfMonth, startOfYear, WEEK_ORDER, WEEKDAYS } from '@/lib/dates';
+import { useListName } from '@/lib/me';
 import { activeFilterCount, countByPerson, EMPTY_FILTERS, Filters, search } from '@/lib/query';
 import { useData } from '@/lib/store';
 import { colors, radius, space } from '@/lib/theme';
@@ -24,6 +25,7 @@ const TYPE_CHIPS: { value: EntryType; label: string }[] = [
 
 export default function SearchScreen() {
   const { entries, peopleById, hiddenCount } = useData();
+  const listName = useListName();
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
   const [preset, setPreset] = useState<Preset>('any');
   const [open, setOpen] = useState(false);
@@ -94,7 +96,7 @@ export default function SearchScreen() {
             {filters.personIds.map((id) => (
               <Chip
                 key={id}
-                label={`${peopleById[id]?.name ?? 'Unknown'}  ×`}
+                label={`${peopleById[id] ? listName(peopleById[id]) : 'Unknown'}  ×`}
                 selected
                 color={peopleById[id]?.color}
                 onPress={() => togglePerson(id)}
@@ -203,7 +205,7 @@ export default function SearchScreen() {
               const p = b.personId ? peopleById[b.personId] : undefined;
               return {
                 key: b.personId ?? 'unknown',
-                label: p?.name ?? 'Unknown',
+                label: p ? listName(p) : 'Unknown',
                 value: b.count,
                 color: p?.color ?? colors.faint,
                 onPress: p ? () => togglePerson(p.id) : undefined,

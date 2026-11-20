@@ -50,7 +50,15 @@ The app icon is drawn by `scripts/make-icons.js`; run `npm run icons` after edit
 | **Stats** | Quotes per month, who said the most, day of week, time of day, exact vs paraphrase. Scope to all time, a year, or a month (tap a bar). |
 | **People** | Everyone you have quoted. Tap for a profile with all their quotes; tap a day on their weekday chart to list only what they said on that day. Rename, recolour, merge two people, or delete. |
 
-**Settings** (cog, top right) is a short menu; each row opens its own page: Passcode lock, Jars, Hidden from the jars, Export and backup, Import, and Erase everything.
+**Settings** (cog, top right) is a short menu; each row opens its own page: This is me, Passcode lock, Jars, Hidden from the jars, Export and backup, Import, and Erase everything.
+
+### This is me (Settings → This is me)
+
+Pick which person in your jar is you, or type your name to add yourself. Your profile then says **Me** at the top, and you're pinned first in the People list and the person pickers.
+
+- **Show me as "Me"** (on by default): notes you said, told or that are about you show "Me" instead of your name (in the jar, cards and search), and lists tag you ("Luke (me)" in Stats and Search). Off: your name everywhere except your own profile.
+- **Import:** once Me is set, WhatsApp's "You" (and a name of "Me") goes to you instead of a new person called "You".
+- Merging Me into someone moves Me with it; deleting that person clears it. Backup files remember who Me is, and restoring sets it only if it isn't set yet.
 
 ### The jars (Settings → Jars)
 
