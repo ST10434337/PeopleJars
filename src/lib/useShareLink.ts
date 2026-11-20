@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { getTransport, Peer } from './nearby';
-import { decodeMsg, encodeMsg, newNonce, pairCode, SHARE_VERSION, ShareMsg } from './share';
+import { decodeMsg, encodeMsg, newNonce, pairCode, SHARE_TAG, SHARE_VERSION, ShareMsg } from './share';
+
+/** How long to wait for a phone to connect before giving up. The library never says when the other side says no. */
+const CONNECT_TIMEOUT_MS = 30_000;
+
+/** Peers named with the share tag, tag removed; anything else (a party lobby) is not for us. */
+const asSharePeer = (p: Peer): Peer | null =>
+  p.name.startsWith(SHARE_TAG) ? { peerId: p.peerId, name: p.name.slice(SHARE_TAG.length) || 'A phone' } : null;
 
 export interface Link {
   peer: Peer;
@@ -34,6 +41,7 @@ export function useShareLink({
   const [link, setLink] = useState<Link | null>(null);
 
   const linkRef = useRef<Link | null>(null);
+  const connectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const nonceRef = useRef('');
   const me = useRef({ myName, myPhoneId });
   const handlers = useRef({ onMessage, onLost });
@@ -50,10 +58,20 @@ export function useShareLink({
   useEffect(() => {
     if (!transport) return;
     const subs = [
-      transport.onPeerFound((p) => setPeers((list) => (list.some((x) => x.peerId === p.peerId) ? list : [...list, p]))),
+      transport.onPeerFound((found) => {
+        const p = asSharePeer(found);
+        if (p) setPeers((list) => (list.some((x) => x.peerId === p.peerId) ? list : [...list, p]));
+      }),
       transport.onPeerLost(({ peerId }) => setPeers((list) => list.filter((x) => x.peerId !== peerId))),
-      transport.onInvitationReceived((p) => setInvitation(p)),
-      transport.onConnected((peer) => {
+      transport.onInvitationReceived((invited) => {
+        const p = asSharePeer(invited);
+        if (p) setInvitation(p);
+        else transport.rejectConnection(invited.peerId).catch(() => {});
+      }),
+      transport.onConnected((connected) => {
+        if (connectTimer.current) clearTimeout(connectTimer.current);
+        connectTimer.current = null;
+        const peer = asSharePeer(connected) ?? connected;
         nonceRef.current = newNonce();
         update({ peer, friend: null, code: null });
         setInvitation(null);
@@ -88,6 +106,7 @@ export function useShareLink({
       }),
     ];
     return () => {
+      if (connectTimer.current) clearTimeout(connectTimer.current);
       subs.forEach((off) => off());
       transport.stopAdvertise().catch(() => {});
       transport.stopDiscovery().catch(() => {});
@@ -97,27 +116,44 @@ export function useShareLink({
 
   /** Be visible to friends who are sending (Get from a friend). */
   const advertise = useCallback(async () => {
-    await transport?.startAdvertise(me.current.myName);
+    if (!transport) return;
+    await transport.prepare();
+    await transport.startAdvertise(SHARE_TAG + me.current.myName);
   }, [transport]);
 
   /** Look for friends who are visible (Share with a friend). */
   const discover = useCallback(async () => {
-    await transport?.startDiscovery(me.current.myName);
+    if (!transport) return;
+    await transport.prepare();
+    await transport.startDiscovery(SHARE_TAG + me.current.myName);
+  }, [transport]);
+
+  /** Give up on a connection that never happens (refused, or the phone went away). */
+  const startConnectTimer = useCallback(() => {
+    if (connectTimer.current) clearTimeout(connectTimer.current);
+    connectTimer.current = setTimeout(() => {
+      connectTimer.current = null;
+      if (linkRef.current) return;
+      transport?.disconnect().catch(() => {});
+      handlers.current.onLost();
+    }, CONNECT_TIMEOUT_MS);
   }, [transport]);
 
   const connectTo = useCallback(
     async (peer: Peer) => {
       await transport?.stopDiscovery();
+      startConnectTimer();
       await transport?.requestConnection(peer.peerId);
     },
-    [transport],
+    [transport, startConnectTimer],
   );
 
   const accept = useCallback(async () => {
     if (!invitation) return;
     await transport?.stopAdvertise();
+    startConnectTimer();
     await transport?.acceptConnection(invitation.peerId);
-  }, [transport, invitation]);
+  }, [transport, invitation, startConnectTimer]);
 
   const reject = useCallback(async () => {
     if (!invitation) return;
@@ -136,6 +172,8 @@ export function useShareLink({
 
   /** Hang up and stop looking or being visible. Never throws: there is nothing left to do if it fails. */
   const hangUp = useCallback(async () => {
+    if (connectTimer.current) clearTimeout(connectTimer.current);
+    connectTimer.current = null;
     update(null);
     setInvitation(null);
     setPeers([]);

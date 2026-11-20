@@ -10,10 +10,11 @@
  * He speaks the same share protocol as a real phone, through the same message
  * size limit, so the screens cannot tell the difference.
  */
-import { decodeMsg, encodeMsg, newNonce, SHARE_VERSION, ShareMsg, SharePackage, splitIntoParts } from '../share';
+import { decodeMsg, encodeMsg, newNonce, SHARE_TAG, SHARE_VERSION, ShareMsg, SharePackage, splitIntoParts } from '../share';
 import { Emitter, MAX_TEXT, Peer, Transport } from './transport';
 
-const FRIEND: Peer = { peerId: 'pretend-josh', name: 'Josh (pretend phone)' };
+// Named the way the share screens advertise (see SHARE_TAG), so they list him like a real phone.
+const FRIEND: Peer = { peerId: 'pretend-josh', name: `${SHARE_TAG}Josh (pretend phone)` };
 const FRIEND_PHONE_ID = 'pretend-phone-josh';
 const FRIEND_NAME = 'Josh';
 
@@ -151,6 +152,7 @@ export function createPretendTransport(): Transport {
 
   return {
     kind: 'pretend',
+    async prepare() {},
     async startAdvertise() {
       advertising = true;
       iAmSender = true;

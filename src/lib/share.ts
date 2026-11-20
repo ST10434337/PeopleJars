@@ -18,6 +18,13 @@ import type { Entry, Person } from './types';
 
 export const SHARE_VERSION = 1;
 
+/**
+ * Put in front of the name a phone shows while sharing. Every People Jars phone
+ * uses the same Nearby service, so this keeps Share from listing party lobbies
+ * (and the Party from listing phones that are sharing).
+ */
+export const SHARE_TAG = 'share:';
+
 export type ShareRole = 'sender' | 'receiver' | 'other';
 
 export interface SharedPerson {

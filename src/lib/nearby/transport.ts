@@ -17,6 +17,8 @@ export type Unsubscribe = () => void;
 export interface Transport {
   /** 'pretend' shows a banner, so nobody mistakes it for a real phone. */
   kind: 'pretend' | 'nearby';
+  /** Ask for what the connection needs (permissions, Play services) before looking or being visible. Throws NearbyError. */
+  prepare(): Promise<void>;
   /** Become visible to phones that are looking. */
   startAdvertise(name: string): Promise<void>;
   stopAdvertise(): Promise<void>;
@@ -45,6 +47,62 @@ export interface Transport {
  * and a character can take up to 4 bytes in UTF-8, so stay well under 8 KB.
  */
 export const MAX_TEXT = 7000;
+
+export type NearbyProblem =
+  /** Nearby devices (or location, on older phones) was refused; asking again is still possible. */
+  | 'permission-denied'
+  /** Refused with "don't ask again": only the phone's settings can fix it. */
+  | 'permission-blocked'
+  | 'no-play-services'
+  /** Could not start looking or being visible: usually Bluetooth, Wi-Fi or location is switched off. */
+  | 'cannot-start';
+
+export class NearbyError extends Error {
+  constructor(
+    public problem: NearbyProblem,
+    detail?: string,
+  ) {
+    super(detail ? `${problem}: ${detail}` : problem);
+  }
+}
+
+/**
+ * What to tell the person, whether the phone's settings page would help, and the
+ * raw error (shown small, so a failure on someone's phone can be reported exactly).
+ */
+export function explainProblem(e: unknown): { title: string; body: string; openSettings: boolean; detail: string } {
+  const detail = e instanceof Error ? e.message : String(e);
+  return { ...describe(e instanceof NearbyError ? e.problem : 'cannot-start'), detail };
+}
+
+function describe(problem: NearbyProblem): { title: string; body: string; openSettings: boolean } {
+  switch (problem) {
+    case 'permission-denied':
+      return {
+        title: 'Allow Nearby devices',
+        body: 'Sharing finds your friend’s phone over Bluetooth and Wi-Fi, so it needs the Nearby devices permission. Nothing goes over the internet.',
+        openSettings: false,
+      };
+    case 'permission-blocked':
+      return {
+        title: 'Nearby devices is turned off',
+        body: 'Turn on Nearby devices for People Jars in your phone’s settings (Permissions), then come back.',
+        openSettings: true,
+      };
+    case 'no-play-services':
+      return {
+        title: 'Needs Google Play services',
+        body: 'Phone-to-phone sharing uses Google’s Nearby Connections, which this phone doesn’t have.',
+        openSettings: false,
+      };
+    default:
+      return {
+        title: 'Couldn’t start Nearby',
+        body: 'Check Bluetooth and Wi-Fi are on (and Location, on older phones), then try again.',
+        openSettings: false,
+      };
+  }
+}
 
 /** A tiny event list for transports. */
 export class Emitter<T> {

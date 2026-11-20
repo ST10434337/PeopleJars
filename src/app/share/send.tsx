@@ -5,15 +5,16 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { NotePicker } from '@/components/NotePicker';
-import { BottomBar, PairCode, PretendBanner, ShareGate, Waiting } from '@/components/ShareKit';
+import { BottomBar, PairCode, PretendBanner, ShareGate, ShareProblem, Waiting } from '@/components/ShareKit';
 import { Avatar, Button, Card, SectionTitle } from '@/components/ui';
 import { goBack } from '@/lib/nav';
+import { explainProblem } from '@/lib/nearby';
 import { buildPackage, peopleInNotes, ShareMsg, splitIntoParts } from '@/lib/share';
 import { uid, useActions, useData, useMe, useSettings } from '@/lib/store';
 import { colors, radius, space } from '@/lib/theme';
 import { useShareLink } from '@/lib/useShareLink';
 
-type Phase = 'pick' | 'find' | 'connect' | 'sending' | 'waiting' | 'done' | 'lost';
+type Phase = 'pick' | 'find' | 'connect' | 'sending' | 'waiting' | 'done' | 'lost' | 'problem';
 type Result = { added: number; skipped: number } | 'declined';
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -36,6 +37,7 @@ export default function SendScreen() {
   const [progress, setProgress] = useState({ sent: 0, total: 0 });
   const [result, setResult] = useState<Result | null>(null);
   const [lostWhy, setLostWhy] = useState('');
+  const [problem, setProblem] = useState<ReturnType<typeof explainProblem> | null>(null);
   /** Who the notes went to, kept for the result after hanging up. */
   const [sentTo, setSentTo] = useState('');
   /** Which person in the notes is the friend. undefined = not answered yet (use the best guess). */
@@ -60,11 +62,13 @@ export default function SendScreen() {
       }
     },
     onLost: () => {
-      if (phase === 'done' || phase === 'pick' || phase === 'find') return;
+      if (phase === 'done' || phase === 'pick' || phase === 'find' || phase === 'problem') return;
       setLostWhy(
-        phase === 'waiting'
-          ? 'The notes were sent, but the connection dropped before your friend answered.'
-          : 'The connection dropped. Nothing was added to their jar.',
+        phase === 'connect' && !link
+          ? 'Couldn’t connect. They may have said no, or be too far away. Nothing was sent.'
+          : phase === 'waiting'
+            ? 'The notes were sent, but the connection dropped before your friend answered.'
+            : 'The connection dropped. Nothing was added to their jar.',
       );
       setPhase('lost');
     },
@@ -99,9 +103,9 @@ export default function SendScreen() {
   const startLooking = () => {
     setPhase('find');
     setFriendChoice(undefined);
-    discover().catch(() => {
-      setLostWhy('Could not look for nearby phones.');
-      setPhase('lost');
+    discover().catch((e) => {
+      setProblem(explainProblem(e));
+      setPhase('problem');
     });
   };
 
@@ -260,6 +264,8 @@ export default function SendScreen() {
           </View>
         </Card>
       ) : null}
+
+      {phase === 'problem' && problem ? <ShareProblem problem={problem} onRetry={startLooking} /> : null}
 
       {phase === 'lost' ? (
         <Card style={{ alignItems: 'center', gap: space.md, paddingVertical: space.xl }}>

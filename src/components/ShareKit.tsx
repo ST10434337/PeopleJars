@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import React from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, StyleSheet, Text, View } from 'react-native';
 
 import type { Transport } from '@/lib/nearby';
 import { colors, radius, space } from '@/lib/theme';
@@ -15,7 +15,7 @@ export function PretendBanner({ transport }: { transport: Transport | null }) {
     <View style={styles.banner}>
       <Ionicons name="construct-outline" size={16} color={colors.paraphrase} />
       <Text style={styles.bannerText}>
-        Testing mode: “Josh” is a pretend phone. Real phones arrive with the Nearby update.
+        Testing mode: “Josh” is a pretend phone. Real phones work in the installed app, not in Expo Go or a browser.
       </Text>
     </View>
   );
@@ -69,6 +69,34 @@ export function ShareGate({ hasMe, transport }: { hasMe: boolean; transport: Tra
   return null;
 }
 
+/** Something stopped Nearby from starting: a permission, Play services, or Bluetooth/Wi-Fi switched off. */
+export function ShareProblem({
+  problem,
+  onRetry,
+}: {
+  problem: { title: string; body: string; openSettings: boolean; detail?: string };
+  onRetry: () => void;
+}) {
+  return (
+    <Card style={{ alignItems: 'center', gap: space.md, paddingVertical: space.xl }}>
+      <Ionicons name="bluetooth-outline" size={40} color={colors.sub} />
+      <Text style={styles.waitTitle}>{problem.title}</Text>
+      <Text style={styles.waitBody}>{problem.body}</Text>
+      {problem.detail ? (
+        <Text style={styles.detail} selectable>
+          Details: {problem.detail}
+        </Text>
+      ) : null}
+      <View style={{ flexDirection: 'row', gap: space.md }}>
+        {problem.openSettings ? (
+          <Button label="Open settings" variant="ghost" onPress={() => Linking.openSettings().catch(() => {})} />
+        ) : null}
+        <Button label="Try again" onPress={onRetry} />
+      </View>
+    </Card>
+  );
+}
+
 /** A bar pinned to the bottom of the screen. */
 export function BottomBar({ children, bottom }: { children: React.ReactNode; bottom: number }) {
   return <View style={[styles.bar, { paddingBottom: Math.max(bottom, space.md) }]}>{children}</View>;
@@ -90,6 +118,7 @@ const styles = StyleSheet.create({
   codeHint: { fontSize: 13.5, color: colors.sub, textAlign: 'center' },
   waitTitle: { fontSize: 17, fontWeight: '800', color: colors.ink, textAlign: 'center' },
   waitBody: { fontSize: 14, color: colors.sub, textAlign: 'center', lineHeight: 20 },
+  detail: { fontSize: 11.5, color: colors.faint, textAlign: 'center' },
   bar: {
     position: 'absolute',
     left: 0,

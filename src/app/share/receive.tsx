@@ -7,19 +7,20 @@ import { NoteBody } from '@/components/EntryCard';
 import { PersonMatchRow } from '@/components/PersonMatch';
 import { PersonPicker } from '@/components/PersonPicker';
 import { useGuard } from '@/components/SettingsKit';
-import { BottomBar, PairCode, PretendBanner, ShareGate, Waiting } from '@/components/ShareKit';
+import { BottomBar, PairCode, PretendBanner, ShareGate, ShareProblem, Waiting } from '@/components/ShareKit';
 import { Button, Card, SectionTitle } from '@/components/ui';
 import { formatWhen } from '@/lib/dates';
 import { useNoteResolve } from '@/lib/me';
 import { noteSignature } from '@/lib/model';
 import { goBack } from '@/lib/nav';
+import { explainProblem } from '@/lib/nearby';
 import { acceptPackage, NEW_PERSON as NEW, readPackage, SharedPerson, SharePackage } from '@/lib/share';
 import { uid, useActions, useData, useLock, useMe, useSettings } from '@/lib/store';
 import { colors, radius, space } from '@/lib/theme';
 import { Person } from '@/lib/types';
 import { useShareLink } from '@/lib/useShareLink';
 
-type Phase = 'waiting' | 'receiving' | 'preview' | 'done' | 'lost';
+type Phase = 'waiting' | 'receiving' | 'preview' | 'done' | 'lost' | 'problem';
 type Outcome = { added: number; newPeople: string[] } | 'declined';
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -50,6 +51,9 @@ export default function ReceiveScreen() {
   const [matching, setMatching] = useState<SharedPerson | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [lostWhy, setLostWhy] = useState('');
+  const [problem, setProblem] = useState<ReturnType<typeof explainProblem> | null>(null);
+  /** Connect was tapped and the connection hasn't happened yet. */
+  const [accepting, setAccepting] = useState(false);
   const [senderGone, setSenderGone] = useState(false);
   const inbox = useRef<{ id: string; parts: string[]; got: number; expected: number } | null>(null);
   /** The id of the package being looked at, for the answer. */
@@ -131,7 +135,11 @@ export default function ReceiveScreen() {
     },
     onLost: () => {
       if (phase === 'preview') setSenderGone(true);
-      else if (phase === 'receiving' || (phase === 'waiting' && link)) {
+      else if (phase === 'waiting' && accepting && !link) {
+        setAccepting(false);
+        setLostWhy('Couldn’t connect to your friend’s phone. Keep the phones close and try again. Nothing was saved.');
+        setPhase('lost');
+      } else if (phase === 'receiving' || (phase === 'waiting' && link)) {
         setLostWhy('The connection dropped before everything arrived. Nothing was saved.');
         setPhase('lost');
       }
@@ -139,9 +147,13 @@ export default function ReceiveScreen() {
   });
 
   // Visible to friends' phones while this screen is open (and set up).
+  const showProblem = (e: unknown) => {
+    setProblem(explainProblem(e));
+    setPhase('problem');
+  };
   const myName = me?.name;
   useEffect(() => {
-    if (myName) advertise().catch(() => {});
+    if (myName) advertise().catch(showProblem);
   }, [advertise, myName]);
 
   const gate = <ShareGate hasMe={!!me} transport={transport} />;
@@ -151,8 +163,9 @@ export default function ReceiveScreen() {
     await hangUp();
     setPkg(null);
     setOutcome(null);
+    setAccepting(false);
     setPhase('waiting');
-    advertise().catch(() => {});
+    advertise().catch(showProblem);
   };
 
   // ------------------------------------------------------------------ preview
@@ -307,14 +320,29 @@ export default function ReceiveScreen() {
       <View style={{ gap: space.md }}>
         <PretendBanner transport={transport} />
 
-        {phase === 'waiting' && invitation && !link ? (
+        {phase === 'waiting' && invitation && !link && accepting ? (
+          <Waiting title={`Connecting to ${invitation.name}…`} body="Keep both phones close." />
+        ) : null}
+
+        {phase === 'waiting' && invitation && !link && !accepting ? (
           <Card style={{ alignItems: 'center', gap: space.md, paddingVertical: space.xl }}>
             <Ionicons name="paper-plane-outline" size={36} color={colors.accent} />
             <Text style={styles.doneTitle}>{invitation.name} wants to send you notes</Text>
             <Text style={styles.hint}>You’ll see every note before anything goes in your jar.</Text>
             <View style={styles.buttons}>
-              <Button label="No thanks" variant="ghost" onPress={() => reject().then(() => advertise()).catch(() => {})} />
-              <Button label="Connect" icon="link-outline" onPress={() => accept().catch(() => {})} />
+              <Button label="No thanks" variant="ghost" onPress={() => reject().then(() => advertise()).catch(showProblem)} />
+              <Button
+                label="Connect"
+                icon="link-outline"
+                onPress={() => {
+                  setAccepting(true);
+                  accept().catch(() => {
+                    setAccepting(false);
+                    setLostWhy('Couldn’t connect to your friend’s phone. Nothing was saved.');
+                    setPhase('lost');
+                  });
+                }}
+              />
             </View>
           </Card>
         ) : null}
@@ -360,6 +388,8 @@ export default function ReceiveScreen() {
             </View>
           </Card>
         ) : null}
+
+        {phase === 'problem' && problem ? <ShareProblem problem={problem} onRetry={again} /> : null}
 
         {phase === 'lost' ? (
           <Card style={{ alignItems: 'center', gap: space.md, paddingVertical: space.xl }}>

@@ -49,7 +49,13 @@ How to use this file:
 - **Shared notes:** nothing saves until the receiver has seen the preview and tapped Add.
 - **Me** is marked with a "Me" tag, not a star. The star already means favourite.
 - **The pairing code is the app's own.** `expo-nearby-connections` doesn't expose Nearby's authentication digits, so each phone sends a random number in its hello, and both phones show 4 digits made from the two.
-- **The pretend friend is development-only.** In release builds, sharing shows "Coming soon" until the real Nearby connection is in.
+- **Which connection runs where:** the installed Android app (an APK from `npm run apk`, or `npx expo run:android`) uses real Nearby. Expo Go and the web preview have no native code for it, so in development they get the pretend friend, Josh. Nothing else gets sharing.
+- **Share and Party stay apart:** every People Jars phone uses the same Nearby service, so share screens advertise as `share:<name>` and only list phones named that way. The Party will use its own tag.
+- **Permissions:** declared in `plugins/with-nearby-permissions.js`, mostly as Google's Nearby guide does: Bluetooth scanning and Nearby Wi-Fi are marked "never for location", and location only applies on Android 12L and older. They're asked for with React Native's own `PermissionsAndroid` the first time you share; no extra permissions library.
+  - **One difference from the guide:** the Wi-Fi state and old Bluetooth permissions are declared on every version.
+  - **Why:** Play services refused to advertise on a Galaxy A35 (Android API 37), logging "does not have required permission android.permission.ACCESS_WIFI_STATE". It still checks those permissions for apps built with Nearby 19.3.0.
+  - **No cost to users:** they're normal permissions, so there's no prompt.
+- **Connecting gives up after 30 seconds.** The library never tells the connecting phone that the other one said no.
 
 ---
 
@@ -60,7 +66,7 @@ How to use this file:
 | [x] | 1. [Me](#1-me) | Yes |
 | [x] | 2. [Tab bar and Profile](#2-tab-bar-and-profile) | Yes |
 | [x] | 3. [Shared pieces](#3-shared-pieces) and [Share with a friend](#4-share-with-a-friend), on the pretend connection | Yes |
-| [ ] | 4. Development build and the real Nearby connection: Share works between two phones | No, needs a dev build |
+| [x] | 4. Development build and the real Nearby connection: Share works between two phones. **Tested on a phone and a tablet (Galaxy A35, Android API 37), 2026-11-20** ([how](#testing-sharing-on-two-phones)) | No, needs the installed app |
 | [ ] | 5. [Jar Party](#5-jar-party) on one phone with pretend players, to prove it's fun | Yes |
 | [ ] | 6. Jar Party over Nearby on real phones | No, needs a dev build |
 | [ ] | 7. Polish: see [Later](#later) | Mixed |
@@ -165,7 +171,30 @@ Sends notes from your jar into a friend's jar, for keeps.
 
 **Done when:** two phones can share 1 note and 500 notes, the people land on the right people, duplicates are skipped, and cancelling saves nothing.
 
-**Status:** works end to end against the pretend friend (5 notes in, 508 notes out, duplicates skipped, people matched, Josh remembered). Not yet tried: explicit notes while locked, the "Who are you?" gate, cancelling or losing the connection part way. Real phones: step 4.
+**Status:** works end to end against the pretend friend (5 notes in, 508 notes out, duplicates skipped, people matched, Josh remembered) and between a real phone and tablet over Nearby (step 4).
+
+**Not tried yet:**
+- Explicit notes while locked.
+- The "Who are you?" gate.
+- **No thanks** on an invitation (the 30-second give-up).
+- Losing the connection part way.
+
+### Testing sharing on two phones
+
+1. `npm run apk`, then install `PeopleJars.apk` on both phones (over the existing app, as usual).
+2. Set **This is me** on both.
+3. Phone A: Profile → **Get from a friend**. Allow **Nearby devices** when asked (older phones ask for Location instead).
+4. Phone B: Profile → **Share with a friend**, tick a few notes, **Next**, allow Nearby devices, tap phone A.
+5. Phone A: **Connect**. Check both show the same code. Phone B: answer "Is … in these notes?", then **Send**.
+6. Phone A: check Who's who, then **Add**. Phone B should say "… added N notes".
+
+Also worth trying:
+- A big send (Tick all).
+- **No thanks** on the invitation: phone B should give up after 30 seconds.
+- Walking away mid-send.
+- Bluetooth switched off: you should get a "Couldn't start Nearby" message, not a crash.
+
+For live logs while testing, `npx expo run:android` with one phone plugged in builds a debug app that loads from this PC.
 
 ---
 
@@ -287,7 +316,13 @@ The reader is the next one in the shuffled order.
 
   Step 4 writes `src/lib/nearby/nearby.ts` implementing `Transport` on top of it and makes `getTransport()` prefer it. Check that it handles one host with several players before relying on it for the Party. Fallback: a small local Expo module (Kotlin) around Nearby Connections.
 - **Message size:** one message stays under 7,000 characters (`MAX_TEXT`), comfortably inside Nearby's 32 KB byte payloads. Packages are split into parts measured after escaping.
-- **Development build:** Nearby needs one (`expo-dev-client`), because Expo Go doesn't include it. Everything else keeps working in Expo Go through the Pretend connection.
+- **Builds:** Expo Go can't run Nearby, so real sharing needs the installed app:
+  - `npm run apk`: a release build, for both phones.
+  - `npx expo run:android`: a debug build that loads the code from this PC.
+
+  `expo-dev-client` isn't needed. Everything else keeps working in Expo Go, with Josh standing in.
+- **Installed:** `expo-nearby-connections` 1.1.1 and `react-native-nitro-modules` 0.37.2. The real transport is `src/lib/nearby/nearby.ts`.
+- **Library bug, worked around:** 1.1.1's npm package is missing `android/fix-prefab.gradle`, so Android builds fail without it. `scripts/fix-nearby-connections.js` runs after every `npm install` (postinstall) and copies Nitro's identical helper in. When a fixed version comes out, delete the script and the postinstall entry. (Worth reporting upstream.)
 - **Permissions:** Android's "Nearby devices" (Bluetooth scan, advertise and connect; Nearby Wi-Fi devices on Android 13+; location on older versions). Make sure `blockedPermissions` in `app.json` doesn't block them.
 - **Shape of the connection:** the Party is a star (the host in the middle, players around it). Share is one-to-one.
 - **Messages:**
