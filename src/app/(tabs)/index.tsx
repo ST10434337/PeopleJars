@@ -21,6 +21,7 @@ import {
 import { NoteBody, RelatedLine } from '@/components/EntryCard';
 import { Jar } from '@/components/Jar';
 import { PasscodeModal } from '@/components/PasscodeModal';
+import { Echo } from '@/components/secrets/Echo';
 import { Button } from '@/components/ui';
 import { formatSaid } from '@/lib/said';
 import { JAR_TITLE, jarCapacity, jarKinds, jarPool, JarPool, POTION_COLORS, UNLOCK_AT } from '@/lib/jars';
@@ -29,11 +30,15 @@ import { countTypes } from '@/lib/query';
 import { useActions, useData, useLock, useSettings } from '@/lib/store';
 import { colors, noteColors, space } from '@/lib/theme';
 import { Entry, JarKind } from '@/lib/types';
+import { useSecrets } from '@/lib/useSecrets';
 
 const NATIVE = Platform.OS !== 'web';
 /** Total acceleration, in g, that counts as a shake (resting is about 1). */
 const SHAKE_G = 1.8;
 const ALL_KINDS: JarKind[] = ['normal', 'jokes', 'facts', 'explicit'];
+/** The "Hello?" secret: this many taps on a jar, each within TAP_GAP_MS of the last. */
+const HELLO_TAPS = 7;
+const TAP_GAP_MS = 1500;
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -68,6 +73,10 @@ export default function JarScreen() {
   }));
   const busy = useRef(false);
   const lastId = useRef<string | null>(null);
+  const { find } = useSecrets();
+  /** The "Hello?" echo playing over a jar, if any. */
+  const [echo, setEcho] = useState<{ kind: JarKind; key: number } | null>(null);
+  const taps = useRef<{ kind: JarKind; n: number; last: number }>({ kind: 'normal', n: 0, last: 0 });
   const pager = useRef<React.ComponentRef<typeof ScrollView>>(null);
 
   // [E] notes are visible when there is no passcode, or once it has been entered.
@@ -166,6 +175,29 @@ export default function JarScreen() {
       }
     },
     [pools, caps, anim, settings.potionColor],
+  );
+
+  /** Tapping a jar doesn't draw a note, but tap it 7 times quickly and something inside answers. */
+  const tapJar = useCallback(
+    (kind: JarKind) => {
+      const now = Date.now();
+      const t = taps.current;
+      t.n = t.kind === kind && now - t.last < TAP_GAP_MS ? t.n + 1 : 1;
+      t.kind = kind;
+      t.last = now;
+      if (t.n < HELLO_TAPS) return;
+      t.n = 0;
+      setEcho({ kind, key: now });
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+      Animated.sequence(
+        [0.25, -0.2, 0.1, 0].map((to) =>
+          Animated.timing(anim.wobble[kind], { toValue: to, duration: 90, easing: Easing.inOut(Easing.quad), useNativeDriver: NATIVE }),
+        ),
+      ).start();
+      // The pop-up waits until the echoes have faded.
+      find('hello', 2800);
+    },
+    [anim, find],
   );
 
   // Keep the latest `shake` and jar reachable from the sensor listener without resubscribing.
@@ -278,8 +310,8 @@ export default function JarScreen() {
         <Text style={styles.count}>{headline}</Text>
         <Text style={styles.sub}>{sub}</Text>
 
-        {/* Tapping the jar doesn't draw a note: shaking the phone or the button does. Taps are kept free for secrets. */}
-        <View style={styles.jarWrap}>
+        {/* Tapping the jar doesn't draw a note: shaking the phone or the button does. Taps are for secrets. */}
+        <Pressable style={styles.jarWrap} onPress={() => tapJar(kind)} accessible={false}>
           <Jar
             kind={kind}
             count={notes.length}
@@ -291,7 +323,8 @@ export default function JarScreen() {
             potionColor={kind === 'explicit' ? settings.potionColor : 'purple'}
             potionShape={kind === 'explicit' ? potionShape : 'bottle'}
           />
-        </View>
+          {echo?.kind === kind ? <Echo key={echo.key} onDone={() => setEcho(null)} /> : null}
+        </Pressable>
 
         {empty ?? (
           <>

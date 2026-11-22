@@ -3,6 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useMemo } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
+import { SecretFound } from '@/components/secrets/SecretFound';
 import { checkLeftoverParties } from '@/lib/party/session';
 import { StoreProvider, useData } from '@/lib/store';
 import { colors } from '@/lib/theme';
@@ -40,6 +41,7 @@ function Screens() {
         <Stack.Screen name="settings/jars" options={{ title: 'Jars' }} />
         <Stack.Screen name="settings/hidden" options={{ title: 'Who’s in the jars' }} />
         <Stack.Screen name="settings/backup" options={{ title: 'Export and backup' }} />
+        <Stack.Screen name="secrets" options={{ title: 'Secret cabinet' }} />
       </Stack>
     ),
     [],
@@ -52,7 +54,12 @@ function Screens() {
       </View>
     );
   }
-  return stack;
+  return (
+    <>
+      {stack}
+      <SecretFound />
+    </>
+  );
 }
 
 export default function RootLayout() {

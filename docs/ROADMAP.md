@@ -2,7 +2,7 @@
 
 The master plan for the next version, kept in one file so any chat can pick it up.
 
-**Status:** steps 1–6 shipped in 1.5.0. Version 1.6 is in progress: [partial dates](#16-partial-dates) and the [smaller changes](#16-smaller-changes) are built, and the secrets groundwork is next (see [Version 1.6](#version-16)). Don't implement a section until it has been approved in chat.
+**Status:** steps 1–6 shipped in 1.5.0. Version 1.6.0 is built on `feature/partial-dates`: [partial dates](#16-partial-dates), the [smaller changes](#16-smaller-changes) and [secrets](#16-secrets). Next: the pull request, then build the APK, try it on your own phone, and send it with [UPDATING-TO-1.6.md](UPDATING-TO-1.6.md). Don't implement a section until it has been approved in chat.
 
 How to use this file:
 
@@ -505,6 +505,58 @@ Built 2026-11-22 on `feature/partial-dates`, which holds all of 1.6 until it goe
 
 ---
 
+## 1.6: Secrets
+
+The groundwork for Easter eggs, badges and quests (see [Secrets in the inbox](#secrets-easter-eggs-badges-and-quests)), plus the first two Easter eggs. Built 2026-11-22.
+
+**The list:** `SECRETS` in `src/lib/secrets.ts`.
+- **Each secret has:** an id, a shelf (`egg` or `badge`), a name, an icon, and how it was found.
+- **Adding one:** add it to the end of the list, then trigger it with `useSecrets().find(id, delayMs)`.
+- **Never rename or reuse an id:** saved marks are made from it.
+
+**How found secrets are saved: scrambled "marks".**
+- **What a mark is:** a token made from the secret's id and when it was found, a dot, then the time in base 36, e.g. `13ryqm2538y.mws3rxb8`. They're kept in `Settings.marks` and in backups (`marks`).
+- **A backup never names a secret,** found or not.
+- **An edited or made-up mark matches nothing and is ignored,** so you can't tick secrets off by editing a backup.
+- **Marks from a newer app are kept but not shown,** so they survive a restore into an older version and back.
+- **Restoring a backup** only adds secrets. A secret already found here keeps this phone's date.
+- **Erase everything** clears them.
+- **This hides secrets; it doesn't secure them.** The scramble is a 53-bit hash with a fixed "pepper", so someone reading the app's code could still make marks.
+
+**The secret cabinet** (`src/app/secrets.tsx`, Profile → **Secret cabinet**):
+- **The Profile row** only appears once something has been found, with "1 of 2 found".
+- **Shelves:** Easter eggs and Badges. Badges is empty for now ("Nothing on this shelf yet").
+- **A found secret** shows its icon, name, how it was found and the date.
+- **The rest** show a padlock and "???".
+
+**"Secret found" pop-up** (`SecretFound.tsx`, mounted once at the root):
+- **When:** the first time each secret is found, wherever you are, after the egg has played out.
+- **What it shows:** the secret's name and **Open the secret cabinet**.
+- **The very first secret ever** also says the cabinet has appeared on Profile.
+- **Finding one again** plays the egg but no pop-up.
+
+**The two Easter eggs:**
+
+| Name | Trigger | What happens |
+| --- | --- | --- |
+| Hello? | Tap any jar 7 times, each tap within 1.5 seconds of the last (`HELLO_TAPS`, `TAP_GAP_MS` in the Jar tab) | A "Hello?" bubble rises out of the jar, then two fainter echoes ("hello?", "…hello?"). The jar wobbles slightly, with a light buzz. (`Echo.tsx`) |
+| Who's There? | Save a joke on the Log tab with "knock knock" anywhere in it, however it's punctuated (`KNOCK_KNOCK`) | A small jar pops up over the form, knocks twice (wobble and buzz), asks "Who's there?", and goes. (`KnockKnock.tsx`) |
+
+No sounds yet; those come with the sound design.
+
+**Tested in the web preview:**
+- **The marks:** 11 checks, including no secret name inside a mark, and edited or made-up marks rejected.
+- **Hello?:** 7 taps on the jar played the echo, then the first-secret pop-up appeared. Its button opened the cabinet showing "1 of 2 found", and the Profile row appeared.
+- **What's saved:** only the scrambled mark, with no "hello" anywhere in the settings.
+- **Who's There?:** a knock-knock joke played the small jar. The "Who's there?" bubble was on screen for about 2 seconds, and the pop-up said "It's in your secret cabinet now".
+- **Finding one again** played the egg without a pop-up.
+
+**Not tried:**
+- A backup and restore carrying marks, end to end. The merge logic is covered by the mark checks.
+- The buzzes (the web has no haptics).
+
+---
+
 ## Tech notes
 
 - **Expo SDK 58.** Check the versioned docs before using any Expo API (see `AGENTS.md`).
@@ -589,7 +641,7 @@ Agreed 2026-11-22: these six are 1.6. They're all built on `feature/partial-date
 3. ~~**[Tapping a jar no longer draws a note](#the-jar-tab),** plus a **Turn off shaking** setting.~~ → built, see [1.6: Smaller changes](#16-smaller-changes).
 4. ~~**[Party note picker fixes](#party-adding-notes):** an Explicit filter, and the random picks moved into a filters section.~~ → built, see [1.6: Smaller changes](#16-smaller-changes).
 5. ~~**[Show only in jars](#the-jar-tab),** the opposite of Hidden from jars.~~ → built, see [1.6: Smaller changes](#16-smaller-changes).
-6. **[Secrets groundwork](#secrets-easter-eggs-badges-and-quests)** and one or two Easter eggs to try it out: "Hello?" (tap the jar 7 times) and "Who's there?" (save a knock-knock joke). Design to agree first.
+6. ~~**[Secrets groundwork](#secrets-easter-eggs-badges-and-quests)** and two Easter eggs: "Hello?" (tap the jar 7 times) and "Who's There?" (save a knock-knock joke).~~ → built, see [1.6: Secrets](#16-secrets).
 
 Next after that: the [note viewer](#viewing-notes), [sharing a note as a picture](#sharing-and-social), the [duplicate checker](#people-and-organising), and [Finish the Quote](#party-modes).
 

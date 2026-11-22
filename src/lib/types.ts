@@ -133,6 +133,11 @@ export interface Settings {
   lids: Record<GlassJarKind, LidStyle>;
   /** Reached 300 notes: jar sizes and potion shapes can be changed. Never goes back. */
   jarSizesUnlocked: boolean;
+  /**
+   * Secrets found, as scrambled marks (see secrets.ts), so neither settings nor
+   * backups name them. Read them with readMarks().
+   */
+  marks: string[];
   /** The 300-notes message has been seen. */
   jarSizesSeen: boolean;
   /** How much bigger than normal each jar is (1 = default). */
@@ -162,5 +167,6 @@ export const DEFAULT_SETTINGS: Settings = {
   lids: { normal: 'plain', jokes: 'screw', facts: 'screw' },
   jarSizesUnlocked: false,
   jarSizesSeen: false,
+  marks: [],
   jarScale: { normal: 1, jokes: 1, facts: 1, explicit: 1 },
 };

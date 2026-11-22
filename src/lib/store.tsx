@@ -6,6 +6,7 @@ import { compareSaid, saidFromMs } from './said';
 import { loadAll, saveEntries, savePeople, saveSettings } from './db';
 import { UNLOCK_AT } from './jars';
 import { isLockable, mapPeople, normalizeEntry } from './model';
+import { isMark, makeMark, mergeMarks, readMarks } from './secrets';
 import { personColors } from './theme';
 import { DEFAULT_SETTINGS, Entry, EntryDraft, EntryType, Person, QuoteLine, Settings } from './types';
 
@@ -44,6 +45,7 @@ function readSettings(raw: string | null): Settings {
   if (rest.explicitInAllJars === undefined && typeof explicitInNormalJar === 'boolean') s.explicitInAllJars = explicitInNormalJar;
   if (!Array.isArray(s.jarHidden)) s.jarHidden = [];
   if (!Array.isArray(s.jarOnly)) s.jarOnly = [];
+  s.marks = Array.isArray(s.marks) ? s.marks.filter(isMark) : [];
   if (typeof s.phoneId !== 'string') s.phoneId = '';
   s.friends = Array.isArray(s.friends)
     ? s.friends.filter((f) => f && typeof f.phoneId === 'string' && typeof f.personId === 'string')
@@ -220,6 +222,11 @@ export interface ActionsValue {
   exportBackup: () => string;
   restoreBackup: (json: string) => { people: number; entries: number };
   eraseAll: () => void;
+  /**
+   * Saves that a secret was found. Returns null if it already had been;
+   * otherwise whether it's the first secret ever found here.
+   */
+  findSecret: (id: string) => { first: boolean } | null;
 }
 
 type StoreValue = DataValue & LockValue & ActionsValue & { settings: Settings };
@@ -550,12 +557,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       people: peopleRef.current,
       entries: entriesRef.current,
       meId: settingsRef.current.meId,
+      // Found secrets, scrambled: see secrets.ts.
+      marks: settingsRef.current.marks,
     });
   }, []);
 
   const restoreBackup = useCallback(
     (json: string) => {
-      const data = JSON.parse(json) as { app?: string; people?: Person[]; entries?: unknown[]; meId?: unknown };
+      const data = JSON.parse(json) as { app?: string; people?: Person[]; entries?: unknown[]; meId?: unknown; marks?: unknown };
       if (data.app !== 'people-jars' || !Array.isArray(data.people) || !Array.isArray(data.entries)) {
         throw new Error('That does not look like a People Jars backup.');
       }
@@ -596,6 +605,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (backupMe && !(currentMe && nextPeople.some((p) => p.id === currentMe))) {
         setSettings({ ...settingsRef.current, meId: backupMe });
       }
+      // Secrets found before come back too (only ones that check out; see secrets.ts).
+      if (Array.isArray(data.marks)) {
+        const merged = mergeMarks(settingsRef.current.marks, data.marks);
+        if (merged.length !== settingsRef.current.marks.length) setSettings({ ...settingsRef.current, marks: merged });
+      }
       return { people: addedPeople, entries: addedEntries };
     },
     [setEntries, setPeople, setSettings],
@@ -605,10 +619,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setPeople([]);
     setEntries([]);
     const s = settingsRef.current;
-    if (s.jarHidden.length || s.jarOnly.length || s.meId || s.friends.length) {
-      setSettings({ ...s, jarHidden: [], jarOnly: [], meId: null, friends: [] });
+    if (s.jarHidden.length || s.jarOnly.length || s.meId || s.friends.length || s.marks.length) {
+      setSettings({ ...s, jarHidden: [], jarOnly: [], meId: null, friends: [], marks: [] });
     }
   }, [setEntries, setPeople, setSettings]);
+
+  const findSecret = useCallback(
+    (id: string) => {
+      const marks = settingsRef.current.marks;
+      const found = readMarks(marks);
+      if (id in found) return null;
+      setSettings({ ...settingsRef.current, marks: [...marks, makeMark(id, Date.now())] });
+      return { first: Object.keys(found).length === 0 };
+    },
+    [setSettings],
+  );
 
   // ---- derived ------------------------------------------------------------
 
@@ -665,6 +690,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       exportBackup,
       restoreBackup,
       eraseAll,
+      findSecret,
     }),
     [
       addPerson,
@@ -688,6 +714,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       exportBackup,
       restoreBackup,
       eraseAll,
+      findSecret,
     ],
   );
 

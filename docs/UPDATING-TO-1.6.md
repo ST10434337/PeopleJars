@@ -12,6 +12,7 @@
 - **Copy the party code.** The party lobby has a **Copy code** button, to paste the code into a message.
 - **Easier note picking** when you share or add notes to a party. A **Filters** button has Only from, Leave out, Favourites, **Explicit only**, and Random 10 / 25 / 50. If explicit notes are allowed but your jar is locked, it tells you and offers **Unlock**.
 - **Clearer version messages.** If two phones on different versions try to share notes, the app says which phone needs updating, instead of failing part way.
+- **Some things only happen if you go looking.** That's all we're saying.
 
 ---
 
@@ -99,7 +100,7 @@ Install 1.6 on the phone it names.
 1. Install 1.6.
 2. Go to **Profile** → **Settings** → **Export and backup** → **Restore from a backup file**, and pick your backup.
 
-Your notes, people, and who "Me" is come back. A few settings aren't in the backup, so set them again:
+Your notes, people, who "Me" is, and any secrets you've found come back. A few settings aren't in the backup, so set them again:
 
 - the passcode lock,
 - how your jars look,
@@ -143,3 +144,6 @@ Read this part before you send 1.6 to anyone.
   - If it fails, the app logs "could not rewrite note dates yet", converts dates as notes load, and tries the move again next start.
 - **Live logs on a test phone:** `npx expo run:android` with the phone plugged in. That's a debug build signed with a different key, so use a phone that doesn't have the release app on it.
 - **Version checks between phones:** `SHARE_VERSION` is 2 (`src/lib/share.ts`) and `PARTY_VERSION` is 3 (`src/lib/party/protocol.ts`).
+- **Found secrets** are saved as scrambled "marks" in settings and backups (`src/lib/secrets.ts`).
+  - **Someone asking how to see what's in the cabinet:** it only appears on Profile after their first find.
+  - **Marks can't be read or edited by hand.** A changed mark is ignored rather than breaking anything.
