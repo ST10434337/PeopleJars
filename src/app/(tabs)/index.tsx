@@ -120,6 +120,21 @@ export default function JarScreen() {
     if (k !== selected) setSelected(k);
   };
 
+  /** The wobble a jar does when it's shaken or tapped. The potion's liquid sloshes along with it. */
+  const swingJar = useCallback(
+    (kind: JarKind) => {
+      const swings = (value: Animated.Value, nativeDriver: boolean) =>
+        Animated.sequence(
+          SWINGS.map(([to, ms]) =>
+            Animated.timing(value, { toValue: to, duration: ms, easing: Easing.inOut(Easing.quad), useNativeDriver: nativeDriver }),
+          ),
+        );
+      swings(anim.wobble[kind], NATIVE).start();
+      if (kind === 'explicit') swings(anim.slosh, false).start();
+    },
+    [anim],
+  );
+
   const shake = useCallback(
     (kind: JarKind) => {
       if (busy.current) return;
@@ -128,13 +143,6 @@ export default function JarScreen() {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
       const notes = pools[kind].notes;
       const full = notes.length > 0 && notes.length >= caps[kind];
-
-      const swings = (value: Animated.Value, nativeDriver: boolean) =>
-        Animated.sequence(
-          SWINGS.map(([to, ms]) =>
-            Animated.timing(value, { toValue: to, duration: ms, easing: Easing.inOut(Easing.quad), useNativeDriver: nativeDriver }),
-          ),
-        );
 
       const draw = () => {
         busy.current = false;
@@ -153,8 +161,7 @@ export default function JarScreen() {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       };
 
-      swings(anim.wobble[kind], NATIVE).start();
-      if (kind === 'explicit') swings(anim.slosh, false).start();
+      swingJar(kind);
 
       if (full) {
         // A full jar can't hold it in: the lid shoots off, some notes fly out, and the note pops up
@@ -174,12 +181,20 @@ export default function JarScreen() {
         setTimeout(draw, 490);
       }
     },
-    [pools, caps, anim, settings.potionColor],
+    [pools, caps, anim, swingJar, settings.potionColor],
   );
 
-  /** Tapping a jar doesn't draw a note, but tap it 7 times quickly and something inside answers. */
+  /**
+   * Tapping a jar wobbles it, just like shaking it, but doesn't draw a note.
+   * Tap it 7 times quickly and something inside answers (the "Hello?" secret).
+   */
   const tapJar = useCallback(
     (kind: JarKind) => {
+      // While a shake is drawing a note, its own wobble is playing.
+      if (!busy.current) {
+        swingJar(kind);
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+      }
       const now = Date.now();
       const t = taps.current;
       t.n = t.kind === kind && now - t.last < TAP_GAP_MS ? t.n + 1 : 1;
@@ -188,16 +203,10 @@ export default function JarScreen() {
       if (t.n < HELLO_TAPS) return;
       t.n = 0;
       setEcho({ kind, key: now });
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-      Animated.sequence(
-        [0.25, -0.2, 0.1, 0].map((to) =>
-          Animated.timing(anim.wobble[kind], { toValue: to, duration: 90, easing: Easing.inOut(Easing.quad), useNativeDriver: NATIVE }),
-        ),
-      ).start();
       // The pop-up waits until the echoes have faded.
       find('hello', 2800);
     },
-    [anim, find],
+    [swingJar, find],
   );
 
   // Keep the latest `shake` and jar reachable from the sensor listener without resubscribing.

@@ -2,7 +2,7 @@
 
 The master plan for the next version, kept in one file so any chat can pick it up.
 
-**Status:** steps 1–6 shipped in 1.5.0. Version 1.6.0 is built on `feature/partial-dates`: [partial dates](#16-partial-dates), the [smaller changes](#16-smaller-changes) and [secrets](#16-secrets). Next: the pull request, then build the APK, try it on your own phone, and send it with [UPDATING-TO-1.6.md](UPDATING-TO-1.6.md). Don't implement a section until it has been approved in chat.
+**Status:** steps 1–6 shipped in 1.5.0. Version 1.6.0 ([partial dates](#16-partial-dates), the [smaller changes](#16-smaller-changes) and [secrets](#16-secrets)) is merged and installed on the developer's phone. [1.6.1](#161-fixes) is on `fix/1.6.1`. Send the update with [UPDATING-TO-1.6.md](UPDATING-TO-1.6.md). Don't implement a section until it has been approved in chat.
 
 How to use this file:
 
@@ -473,6 +473,7 @@ Built 2026-11-22 on `feature/partial-dates`, which holds all of 1.6 until it goe
 
 **Tapping a jar no longer draws a note.**
 - **What draws a note:** shaking the phone, or the **Shake the jar** button. Taps on the jar are kept free for Easter eggs.
+- **Since [1.6.1](#161-fixes), a tap still wobbles the jar,** with a light buzz, the same wobble as a shake.
 - **The hint** says "Shake your phone, or tap the button", or "Tap the button for a random note" on the web or with shaking off.
 - **Setting:** Settings → Jars → **Drawing a note** → **Shake the phone to draw** (`Settings.jarShake`, on by default). Off stops listening to the accelerometer; the button still works.
 
@@ -554,6 +555,21 @@ No sounds yet; those come with the sound design.
 **Not tried:**
 - A backup and restore carrying marks, end to end. The merge logic is covered by the mark checks.
 - The buzzes (the web has no haptics).
+
+---
+
+## 1.6.1: Fixes
+
+On `fix/1.6.1`, started 2026-11-22.
+
+**Tapping a jar wobbles it again.**
+- **The bug:** in 1.6.0 a tap did nothing visible, because the wobble had gone along with the note.
+- **The fix:** a tap now plays the same wobble as a shake (`swingJar` in the Jar tab), with a light buzz, and the potion's liquid sloshes too. It still doesn't draw a note.
+- **While a shake is drawing a note,** taps don't add a second wobble.
+- **Seven quick taps** still bring up Hello?.
+- **Tested in the web preview:** one tap tilted the jar about ±9° and settled back, with no note opening. Seven taps still played the echo.
+
+**Version:** `app.json` says 1.6.1. `versionCode` is raised by `npm run apk` (23 was 1.6.0 on the developer's phone).
 
 ---
 
