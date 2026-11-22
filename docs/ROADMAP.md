@@ -455,7 +455,7 @@ Also worth trying:
 - **Quotes with several people:** today the reader picks one line and everyone guesses that one person. Later: ask about each line ("Who said each line?"), with a point per line.
 - **Change your mind after locking in:** today a guess is final once its 3-second countdown ends. Let a guesser tap **Change** and pick again until the reveal. Auto-reveal would then wait for them again, and the host's own auto-lock would need to allow it too.
 - **Speed points** (Kahoot style) and an optional timer.
-- **More modes:**
+- **More modes:** fuller versions of these, plus more, are in the inbox under [Party modes](#party-modes).
   - **Finish the Quote:** hide the ending; the reader picks the best guess.
   - **Story Time:** guess what was happening; the person who added it tells the story.
 - **Practice on your own:** the app hides the names and you guess from your own jar.
@@ -468,7 +468,7 @@ Also worth trying:
 
 ## To confirm
 
-- **Search + Stats tab name:** "Explore"?
+- ~~**Search + Stats tab name:** "Explore"?~~ Yes, it stays Explore (2026-11-22).
 
 ---
 
@@ -477,4 +477,232 @@ Also worth trying:
 New ideas go here, one line each. They get sorted into the plan before anything is built.
 
 - ~~The person page says Me at the top; a setting chooses between "Me" and your name everywhere else (passing the phone around: "Who's Me?" "Luke!")~~ → sorted into [step 1](#1-me).
--
+
+**Brain dump for version 1.6 and later (2026-11-22).** Everything here still needs a chat about how it should work before anything is built. Nothing goes out on Expo (no `eas update`, no store build) until the user says they're happy. The user commits by hand; Claude says when to commit and on which branch.
+
+### Proposed for 1.6 (not approved yet)
+
+A suggested order. Small, high-value fixes first, then the groundwork the fun stuff needs.
+
+1. **[Partial dates](#dates-and-logging)** and a **Now** button in the date picker. The biggest pain right now.
+2. **Copy the party code** to the clipboard from the lobby (`expo-clipboard` is already installed).
+3. **[Tapping a jar no longer draws a note](#the-jar-tab),** so taps are free for Easter eggs. Plus a **Turn off shaking** setting.
+4. **[Party note picker fixes](#party-adding-notes):** an Explicit filter, and the random picks moved into a filters section.
+5. **[Show only in jars](#the-jar-tab),** the opposite of Hidden from jars.
+6. **[Secrets groundwork](#secrets-easter-eggs-badges-and-quests)** and one or two Easter eggs to try it out: "Hello?" (tap the jar 7 times) and "Who's there?" (save a knock-knock joke).
+
+Next after that: the [note viewer](#viewing-notes), [sharing a note as a picture](#sharing-and-social), the [duplicate checker](#people-and-organising), and [Finish the Quote](#party-modes).
+
+From the plan above, nothing has to come first:
+
+- The untested Share cases ([step 4](#4-share-with-a-friend)) and a party with 3+ phones are tests for the next APK, not code.
+- Handing over hosting can wait (it's in [Later](#later)).
+
+### Dates and logging
+
+- **Partial dates:** a note can be dated:
+  - exact date and time (today's "with time"),
+  - date only (today's "no time"),
+  - month and year,
+  - year only,
+  - or unknown.
+
+  Today it's `saidAt` plus `hasTime`, so a year-only quote gets saved as 1 January. That breaks later features (On this day, recaps, the Historian badge).
+  - **Suggestion:** store the start of the period, plus how exact it is (`precision: 'time' | 'day' | 'month' | 'year'`), so sorting still works.
+  - **Touches:** search date filters, Stats, backups and CSV, and Share and Party messages, so raise `PARTY_VERSION` and the share version.
+- **Picking a partial date:** one switch at the top of the date picker: **Day · Month · Year**.
+  - Day shows today's calendar, with the time toggle.
+  - Month shows months plus a year.
+  - Year shows a list of years.
+  - Not decided yet; keep the dialog uncluttered.
+- **Now button** in the date picker, to jump back to the current date and time.
+
+### The jar tab
+
+- **Tapping a jar no longer draws a note.** Only shaking the phone or the **Shake the jar** button does. Two ways is enough, and taps are wanted for Easter eggs.
+  - All jars share one screen (`src/app/(tabs)/index.tsx`), so one change covers every jar.
+  - The hint "Shake your phone, or tap the jar" changes too, and so does "Tap it" on the web.
+- **Setting: turn off shaking.** The phone shaking does nothing; the button still works.
+- **Show only in jars:** the opposite of Settings → Hidden from jars. Pick people, and only their notes come out.
+- **Surprise filters:** an optional "What are you in the mood for?" with Something old, Something recent and Favourites. Shaking stays fully random.
+  - Now and then a little helper (a small robot, say) pops up: "Fancy a surprise?"
+- **Shelf view:** jars sit on a shelf. Tap one to zoom in, then shake it or go back. It could be an option next to today's swipe view, and it's needed for [The Last Jar](#a-quest-the-last-jar).
+- **A person's own little jar** on their page: a tiny animated jar holding only their notes, reusing the jar code.
+
+### Viewing notes
+
+- **A note viewer.** Today the jar's **Open** and tapping a note in Explore both go straight to editing; there's no way to just read a note.
+  - **Moving through notes:** tap the right half for the next note and the left half for the previous one, like stories.
+  - **What shows:** the note, who said it and the date.
+  - **Context** stays hidden until you tap **Reveal**.
+  - **Edit** is a button inside the viewer.
+- **Viewer settings:** always show who said it, the context, and the date. Reuse the jar's Show date / Show time settings.
+
+### People and organising
+
+- **Avatars:** pick from about 16 cute icons instead of the two-letter circle. Low priority.
+  - A photo is the alternative, saved as a local file or as bytes in the database, but icons are simpler.
+- **Groups of people:** church, family, varsity friends. A person can be in several groups.
+  - Filter by group in the jars, Explore, the Party picker and Share. Send a group's notes to a friend.
+- **Collections of notes:** playlists of moments, like "Christmas 2025", "Road trip" or "Best of university". A note can be in several.
+- **Duplicate checker** (Settings): lists the likely duplicates stacked together. Tick the ones to delete, or Cancel. Ends with "2 deleted".
+  - Duplicates are still allowed when sharing, because two people can say the same thing.
+- **Better filters everywhere:** Explore's search is good but needs more. A proper filters section with person, group, type, explicit, favourites, date and "everyone except…".
+
+### Party: adding notes
+
+- **Explicit notes are hard to add.** With the host allowing explicit notes, the picker has no Explicit filter. Explicit notes only appear in it while your jar is unlocked (it shows what you can see right now).
+  - **Add:** an Explicit chip, and an "Unlock to add explicit notes" hint when you're locked.
+- **Random 10 / 25 / 50** are handy but cluttered. Move them into the filters section.
+- **Save from the party to your jar:** after Finish the Quote or Fact or Fiction, keep a great moment as a note or put it in a collection.
+
+### Party modes
+
+Today's game becomes one mode of several.
+
+- **Who Said That?** Today's game: the reader reads, everyone picks the person, and it's tallied automatically. This is the default.
+- **Who Said That? Speed edition:** Kahoot style. Correct answers score more the faster they're locked in, e.g. 5, 4, 3… Exact points to decide. Extends [Later](#later) → Speed points.
+- **Finish the Quote** (high on the list): the reader hides the ending, or any part. Players type what comes next, and the reader picks the best or funniest. Judged, not tallied.
+  - **Context:** decide what's shown, the whole note's context and the notes on each line.
+  - **Answers:** everyone's answers show to all players at the reveal, reusing History.
+- **What's the Story?** (Later's "Story Time"): players see the quote with no context and write what they think was happening. Then the real context is revealed.
+  - **Judging, either:** the reader judges, **or**
+  - **Swap judging:** each player gets someone else's answer at random, without knowing whose, and marks it right or wrong.
+- **Fact or Fiction:** real notes are mixed with made-up ones that players type during the game, credited to a person in the game. Players vote real or made up. The answer is set when the note is added. Only real ones reveal who said it.
+- **Joke Battle:** everyone submits or reads a joke, and players vote for the funniest.
+- **Handing over hosting** is already in [Later](#later). Reconnecting after a drop already works.
+
+### Sharing and social
+
+- **Share a note as a picture,** for WhatsApp statuses and chats.
+  - **Size:** portrait (phone) or square, depending on the note.
+  - **On it:** "People Jars" and the icon at the top, then the date, who said it, and the note, direct or paraphrased.
+  - **How:** probably `react-native-view-shot` with `expo-sharing`. Check the SDK 58 docs.
+  - **Explicit notes can never be shared this way.**
+  - **Unlockable backgrounds** for the picture can be secret rewards.
+
+### Recaps and looking back
+
+- **Year (or quarter, or month) recap,** told as a story you tap through, like Spotify Wrapped or a WhatsApp status rather than another bar chart.
+  - **What's in it:** how many notes, who came up most, favourites, and a few random memories.
+- **Time machine** in Explore: travel back through the years and find old notes. Could tie in with the recap. Not worked out yet.
+
+### Look and sound
+
+The fun features come first. Looks matter, but less.
+
+- **Sounds for the moments that matter:**
+
+  | Moment | Sound |
+  | --- | --- |
+  | Shaking the jar | gentle glass rattle, paper moving |
+  | A note comes out | little pop and paper rustle |
+  | A jar is full | cork pop, sparkle |
+  | The facts jar reveals something | soft magical chime |
+  | A punchline is revealed | small comic pop |
+  | A player locks in a guess | satisfying click |
+  | The answer is revealed | soft reveal chime |
+  | The winner is announced | little fanfare |
+
+  Some sounds and celebrations could be unlocked by secrets.
+- **Dark mode,** once things are polished.
+  - Make colours and contrast consistent across all components first.
+  - Jars sit on a darker shelf with glowing liquids. Different from light mode, but not a whole separate theme.
+- **Themes and note styles** to unlock and choose in Settings: parchment, a heart sticky note, a vintage note, and so on.
+- **More animations** generally.
+
+### Secrets: Easter eggs, badges and quests
+
+**Four kinds:**
+
+- **Easter eggs:** odd things that happen unexpectedly. The jar misbehaves, or the app makes fun of you. No reward needed.
+- **Secret achievements (badges):** do something unusual and earn a badge, sometimes with a reward.
+- **Milestone rewards:** real customisation. The only one today: 300 notes unlocks jar sizes and two more potion shapes (Settings → Jars).
+  - A reward has to feel like a proper "oh, that's cool".
+- **Quests:** multi-step secrets you have to go looking for, like a Call of Duty Easter egg.
+
+**Red herrings:** now and then, tapping something says "You've discovered absolutely nothing. Congratulations."
+
+**The secret cabinet** on Profile:
+
+- It isn't there until you find your first secret.
+- Two shelves: **Badges**, and **Easter eggs** (the egg journal).
+- Tap a found one to see its name and how you got it.
+- Ones you haven't found show a padlock and "???", with a count: "3 of 25 found".
+
+Secrets need somewhere to live: what's been found and when, plus counters (taps, shakes, games). Design to decide.
+
+#### Easter eggs from what you save
+
+| Trigger | Name | What happens |
+| --- | --- | --- |
+| A joke with "knock knock" | Who's There? | Two knocks from inside the jar, then a tiny "Who's there?" |
+| A note that's just "moo" | Udder Nonsense | The screen shakes and a cow moos |
+| A quote that's just "jar" | Jarception | A tiny jar pops out of your jar |
+| A quote of just "I don't know" (trigger to check in the ChatGPT chat) | Very Informative | "Thank you for this valuable contribution." |
+| A quote with "I'm Batman" | Suspiciously Specific | The screen darkens with a dramatic sting, or a little bat figure peeks in, looks left and right, and leaves. Our own drawing, not the real logo. |
+| A joke with no punchline | The Anticlimax | "Wait, where's the joke?" |
+| A quote of 30+ words | The Yapper | A comically long scroll of paper falls out of the jar, maybe one you can scroll |
+| A one-word quote | Man of Few Words | "Powerful stuff." |
+| A fact with "secret" or "classified" | Classified | A CONFIDENTIAL stamp slams on briefly |
+| Exactly "open sesame" | open sesame | An ancient magic jar appears, or the jar floats off dramatically |
+
+#### Easter eggs from tapping around
+
+| Trigger | Name | What happens |
+| --- | --- | --- |
+| Tap the jar 7 times | Hello? | An echo from inside the jar (needs the tap change in 1.6) |
+| Shake for about a minute without opening any notes | Motion Sickness | The jar looks dizzy: arms hold its head, stars circle. Its face shows feeling while staying simple. |
+| Tap the jar lid 5 times | Let Me Out | Knocking from inside, and a "Let me out!" speech bubble |
+| Long-press the facts jar's light bulb | bright idea | The bulb flashes and lights up the whole screen (best in dark mode) |
+| Tap the joke jar's face again and again | Stop Tickling Me | Its face scrunches, then turns annoyed, then goes back to normal after a few seconds |
+| Long-press the explicit potion | Unstable Potion | Bubbles rise and the bottle changes colour, then settles back |
+| Star and unstar the same note 5 times | Make Up Your Mind | A confused-looking star |
+| Pick and unpick someone in This is me 7 times within an hour | Identity Crisis | "Are you absolutely sure that's you?" |
+| Long-press the Stats heading | Statistically Speaking | A deliberately useless stat: "100% of your notes are in a jar." |
+
+#### Easter eggs in a party
+
+| Trigger | Name | What happens |
+| --- | --- | --- |
+| A player taps their score 10 times | Recount (or Stop the Count) | A magnifying glass checks it: "No errors detected. Better luck next time." |
+| 5 right in a row | Lucky Guess | A tiny jar (or crown) next to their name for the rest of the game |
+| Wrong on 5+ notes | Professional Guesser | An iconic participation badge |
+| Every guesser gets the same note wrong | Collective Brain Cell | Everyone sees "The brain cell was not present for this question." Maybe a badge for all of them. |
+| Explicit notes allowed and one comes up (sometimes) | Too Hot to Handle | "Content may be hotter than expected." |
+
+#### Easter eggs at certain times
+
+| When | Name | What happens |
+| --- | --- | --- |
+| Open a jar at exactly midnight | The Witching Hour | The lid opens and a little ghost escapes |
+| Open the joke jar on 1 April | (April Fools) | The lid opens, nothing comes out, it closes, then the note flies out |
+| Open a jar on Friday the 13th | Unlucky Dip | A black cat walks across the screen |
+| Open the app a year after installing it on this phone | Jarversary | A birthday animation |
+| Shake on New Year's Day | Another Year, Another Jar | A little recap of last year's notes |
+
+#### Secret badges
+
+| Badge | How | Reward |
+| --- | --- | --- |
+| The Historian | Notes from 3 different years | Antique parchment note style |
+| Social Butterfly | 25 people | Badge |
+| Certified Comedian | 50 jokes | A special face for the joke jar |
+| Big Brain | 75 facts | Golden light bulb on the facts jar |
+| Sentimental Fool | 50 favourites | Heart sticky-note style |
+| Party Animal | 10 party games | Confetti on your next win |
+| The Underdog | Win after being last earlier in the game, in any mode | Badge |
+| Jar Dealer | Share 25 notes with nearby phones | A special sharing animation, e.g. a rocket flying around while it looks for phones |
+| Time Traveller | Open a note from at least 2 years ago | Vintage note effect |
+| Ghostwriter | Save a note with no date | Badge |
+| The Hoarder | 1,000 notes | A shelf decoration (needs the shelf view) |
+| Mad Scientist | See all three potion shapes | Potion sparkle effect |
+
+#### A quest: The Last Jar
+
+1. **The hidden knock:** tap an empty jar several times. A mysterious note appears: "What is sealed may be opened." (Only possible while a jar is empty, e.g. a new facts jar.)
+2. **The librarian's clue:** long-press the total notes figure in Explore. "The oldest memories know the way."
+3. **The oldest memory:** open your oldest note, from a person's page or a timeline. A tiny key sits in its corner.
+4. **The hidden compartment:** back on the Jar tab, a keyhole has appeared on the shelf. Tap it to open a secret compartment.
+
+**Reward:** a special antique bottle style, a badge, and a funny message from the jar's previous owner. Needs the shelf view.
