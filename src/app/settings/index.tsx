@@ -22,6 +22,13 @@ export default function SettingsHome() {
 
   const extraJars = [settings.jokesJar && 'jokes', settings.factsJar && 'facts'].filter(Boolean).join(' and ');
   const hidden = settings.jarHidden.length;
+  const only = settings.jarOnly.length;
+  const whoHint = [
+    only ? `Only ${only === 1 ? '1 person' : `${only} people`}` : 'Everyone',
+    hidden ? (hidden === 1 ? '1 hidden' : `${hidden} hidden`) : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
     <ScrollView contentContainerStyle={ui.content}>
@@ -62,8 +69,8 @@ export default function SettingsHome() {
         />
         <Row
           icon="eye-off-outline"
-          label="Hidden from the jars"
-          hint={hidden === 0 ? 'Nobody is hidden' : hidden === 1 ? '1 person is hidden' : `${hidden} people are hidden`}
+          label="Who’s in the jars"
+          hint={whoHint}
           onPress={() => router.push('/settings/hidden')}
           last
         />

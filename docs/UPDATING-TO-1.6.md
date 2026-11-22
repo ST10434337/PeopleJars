@@ -7,6 +7,10 @@
 ## What's new in 1.6
 
 - **Dates you only half remember.** When you pick a date, a **Day · Month · Year** switch at the top lets you save just the year ("2024") or the month ("March 2024"). A quote from 2024 stays "2024"; it isn't put on 1 January.
+- **Tapping the jar doesn't open a note any more.** Shake your phone or tap **Shake the jar**. Don't like shaking? Turn it off in **Settings** → **Jars** → **Shake the phone to draw**.
+- **Only these people.** **Settings** → **Who's in the jars** (it used to be "Hidden from the jars") lets you pick people, and only their notes come out of the jars.
+- **Copy the party code.** The party lobby has a **Copy code** button, to paste the code into a message.
+- **Easier note picking** when you share or add notes to a party. A **Filters** button has Only from, Leave out, Favourites, **Explicit only**, and Random 10 / 25 / 50. If explicit notes are allowed but your jar is locked, it tells you and offers **Unlock**.
 - **Clearer version messages.** If two phones on different versions try to share notes, the app says which phone needs updating, instead of failing part way.
 
 ---
@@ -99,7 +103,8 @@ Your notes, people, and who "Me" is come back. A few settings aren't in the back
 
 - the passcode lock,
 - how your jars look,
-- people hidden from the jars,
+- who's in the jars (hidden people, and "Only these people"),
+- whether shaking the phone draws a note,
 - friends' phones.
 
 ### Never

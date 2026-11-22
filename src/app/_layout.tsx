@@ -38,7 +38,7 @@ function Screens() {
         <Stack.Screen name="settings/me" options={{ title: 'This is me' }} />
         <Stack.Screen name="settings/passcode" options={{ title: 'Passcode lock' }} />
         <Stack.Screen name="settings/jars" options={{ title: 'Jars' }} />
-        <Stack.Screen name="settings/hidden" options={{ title: 'Hidden from the jars' }} />
+        <Stack.Screen name="settings/hidden" options={{ title: 'Who’s in the jars' }} />
         <Stack.Screen name="settings/backup" options={{ title: 'Export and backup' }} />
       </Stack>
     ),

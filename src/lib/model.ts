@@ -118,6 +118,12 @@ export function hiddenFromJar(e: Entry, hidden: string[]): boolean {
   return directPeople(e).some((id) => hidden.includes(id));
 }
 
+/** With a "show only" list set, a note comes out of the jars only if someone on it speaks in it, told it, or it is about them. */
+export function onlyInJar(e: Entry, only: string[]): boolean {
+  if (!only.length) return true;
+  return directPeople(e).some((id) => only.includes(id));
+}
+
 /** Hidden while the passcode lock is on: anything marked [E]. */
 export function isLockable(e: Entry): boolean {
   return e.explicit;

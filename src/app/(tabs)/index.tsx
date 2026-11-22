@@ -180,10 +180,11 @@ export default function JarScreen() {
     Animated.spring(anim.pop, { toValue: 1, friction: 6, tension: 70, useNativeDriver: NATIVE }).start();
   }, [picked, anim]);
 
-  // Listen for a physical shake only while this tab is on screen.
+  // Listen for a physical shake only while this tab is on screen, and only if shaking is switched on.
+  const shakeOn = settings.jarShake;
   useFocusEffect(
     useCallback(() => {
-      if (!NATIVE) return;
+      if (!NATIVE || !shakeOn) return;
       let last = 0;
       let sub: { remove: () => void } | undefined;
       try {
@@ -200,7 +201,7 @@ export default function JarScreen() {
         // No accelerometer: the button still works.
       }
       return () => sub?.remove();
-    }, []),
+    }, [shakeOn]),
   );
 
   const resolve = useNoteResolve();
@@ -242,7 +243,11 @@ export default function JarScreen() {
       if (withHidden > 0) {
         empty = (
           <>
-            <Text style={styles.hint}>Everyone in this jar is hidden. Change who is hidden in Settings.</Text>
+            <Text style={styles.hint}>
+              {settings.jarOnly.length
+                ? 'Nobody in this jar is on your "Only these people" list, or they are hidden. Change who is in the jars in Settings.'
+                : 'Everyone in this jar is hidden. Change who is hidden in Settings.'}
+            </Text>
             <Button label="Settings" icon="settings-outline" variant="ghost" onPress={() => router.push('/settings/hidden')} style={styles.cta} />
           </>
         );
@@ -273,11 +278,8 @@ export default function JarScreen() {
         <Text style={styles.count}>{headline}</Text>
         <Text style={styles.sub}>{sub}</Text>
 
-        <Pressable
-          onPress={() => shake(kind)}
-          style={styles.jarWrap}
-          accessibilityRole="button"
-          accessibilityLabel={`Shake the ${JAR_TITLE[kind].toLowerCase()} for a random note`}>
+        {/* Tapping the jar doesn't draw a note: shaking the phone or the button does. Taps are kept free for secrets. */}
+        <View style={styles.jarWrap}>
           <Jar
             kind={kind}
             count={notes.length}
@@ -289,16 +291,16 @@ export default function JarScreen() {
             potionColor={kind === 'explicit' ? settings.potionColor : 'purple'}
             potionShape={kind === 'explicit' ? potionShape : 'bottle'}
           />
-        </Pressable>
+        </View>
 
         {empty ?? (
           <>
             <Text style={styles.hint}>
               {full
-                ? `It's full to the brim. ${NATIVE ? 'Shake it' : 'Tap it'} and watch the ${explicit ? 'cork' : 'lid'}.`
-                : NATIVE
-                  ? 'Shake your phone, or tap the jar.'
-                  : 'Tap the jar.'}
+                ? `It's full to the brim. Shake it and watch the ${explicit ? 'cork' : 'lid'}.`
+                : NATIVE && shakeOn
+                  ? 'Shake your phone, or tap the button.'
+                  : 'Tap the button for a random note.'}
             </Text>
             <Button
               label={explicit ? 'Shake the explicit jar' : 'Shake the jar'}

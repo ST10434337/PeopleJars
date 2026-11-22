@@ -1,4 +1,4 @@
-import { hiddenFromJar } from './model';
+import { hiddenFromJar, onlyInJar } from './model';
 import type { Entry, JarKind, PotionColor, Settings } from './types';
 
 /** How many notes make each jar look full at the normal size. */
@@ -65,13 +65,16 @@ export function belongsIn(kind: JarKind, e: Entry, settings: Settings): boolean 
 export interface JarPool {
   /** What can come out of the jar. */
   notes: Entry[];
-  /** How many would be in it if nobody were hidden (explains an empty jar). */
+  /** How many would be in it if nobody were hidden or left out by "show only" (explains an empty jar). */
   withHidden: number;
 }
 
 export function jarPool(kind: JarKind, entries: Entry[], settings: Settings): JarPool {
   const all = entries.filter((e) => belongsIn(kind, e, settings));
-  return { notes: all.filter((e) => !hiddenFromJar(e, settings.jarHidden)), withHidden: all.length };
+  return {
+    notes: all.filter((e) => !hiddenFromJar(e, settings.jarHidden) && onlyInJar(e, settings.jarOnly)),
+    withHidden: all.length,
+  };
 }
 
 /** Joke counts (for a 100-note jar) at which the mood face changes. The first few stay fixed so they come quickly. */

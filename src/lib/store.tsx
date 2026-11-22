@@ -43,6 +43,7 @@ function readSettings(raw: string | null): Settings {
   };
   if (rest.explicitInAllJars === undefined && typeof explicitInNormalJar === 'boolean') s.explicitInAllJars = explicitInNormalJar;
   if (!Array.isArray(s.jarHidden)) s.jarHidden = [];
+  if (!Array.isArray(s.jarOnly)) s.jarOnly = [];
   if (typeof s.phoneId !== 'string') s.phoneId = '';
   s.friends = Array.isArray(s.friends)
     ? s.friends.filter((f) => f && typeof f.phoneId === 'string' && typeof f.personId === 'string')
@@ -394,21 +395,24 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   /**
    * Keeps settings that point at people in step when someone is merged, or deleted (toId null):
-   * the jars' hidden list, Me, and remembered friends' phones.
+   * the jars' hidden and "show only" lists, Me, and remembered friends' phones.
    */
   const remapSettingsPerson = useCallback(
     (fromId: string, toId: string | null) => {
       const s = settingsRef.current;
       const hiddenHit = s.jarHidden.includes(fromId);
+      const onlyHit = s.jarOnly.includes(fromId);
       const meHit = s.meId === fromId;
       const friendsHit = s.friends.some((f) => f.personId === fromId);
-      if (!hiddenHit && !meHit && !friendsHit) return;
+      if (!hiddenHit && !onlyHit && !meHit && !friendsHit) return;
       const next = { ...s };
-      if (hiddenHit) {
-        const hidden = s.jarHidden.filter((x) => x !== fromId);
-        if (toId && !hidden.includes(toId)) hidden.push(toId);
-        next.jarHidden = hidden;
-      }
+      const swap = (list: string[]) => {
+        const out = list.filter((x) => x !== fromId);
+        if (toId && !out.includes(toId)) out.push(toId);
+        return out;
+      };
+      if (hiddenHit) next.jarHidden = swap(s.jarHidden);
+      if (onlyHit) next.jarOnly = swap(s.jarOnly);
       if (meHit) next.meId = toId;
       if (friendsHit) {
         next.friends = toId
@@ -601,8 +605,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setPeople([]);
     setEntries([]);
     const s = settingsRef.current;
-    if (s.jarHidden.length || s.meId || s.friends.length) {
-      setSettings({ ...s, jarHidden: [], meId: null, friends: [] });
+    if (s.jarHidden.length || s.jarOnly.length || s.meId || s.friends.length) {
+      setSettings({ ...s, jarHidden: [], jarOnly: [], meId: null, friends: [] });
     }
   }, [setEntries, setPeople, setSettings]);
 

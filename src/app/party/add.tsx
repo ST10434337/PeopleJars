@@ -117,6 +117,7 @@ export default function AddNotesScreen() {
           selected={selected}
           onChange={setSelected}
           filter={eligible}
+          explicitAllowed={allowExplicit}
           bottomInset={90}
           notice={
             leftOut

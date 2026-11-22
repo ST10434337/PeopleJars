@@ -113,6 +113,10 @@ export interface Settings {
   dayFirst: boolean;
   /** People whose notes never come out of any jar. */
   jarHidden: string[];
+  /** When not empty, only these people's notes come out of the jars (hidden people still stay out). */
+  jarOnly: string[];
+  /** Shaking the phone draws a note (the Shake button always does). */
+  jarShake: boolean;
   /** Show when a drawn note was said. Off also hides the time. */
   jarShowDate: boolean;
   jarShowTime: boolean;
@@ -144,6 +148,8 @@ export const DEFAULT_SETTINGS: Settings = {
   passcodeSalt: null,
   dayFirst: true,
   jarHidden: [],
+  jarOnly: [],
+  jarShake: true,
   jarShowDate: true,
   jarShowTime: true,
   jarShowJokes: true,

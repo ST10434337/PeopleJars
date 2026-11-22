@@ -2,7 +2,7 @@
 
 The master plan for the next version, kept in one file so any chat can pick it up.
 
-**Status:** steps 1–6 shipped in 1.5.0. Version 1.6 is in progress: [partial dates](#16-partial-dates) are built; the rest is in the [Ideas inbox](#ideas-inbox). Don't implement a section until it has been approved in chat.
+**Status:** steps 1–6 shipped in 1.5.0. Version 1.6 is in progress: [partial dates](#16-partial-dates) and the [smaller changes](#16-smaller-changes) are built, and the secrets groundwork is next (see [Version 1.6](#version-16)). Don't implement a section until it has been approved in chat.
 
 How to use this file:
 
@@ -465,6 +465,46 @@ Also worth trying:
 
 ---
 
+## 1.6: Smaller changes
+
+Built 2026-11-22 on `feature/partial-dates`, which holds all of 1.6 until it goes in as one pull request.
+
+**Copy the party code:** a **Copy code** button under the code in the lobby copies the 6 digits (`expo-clipboard`) and says "Copied" for 2 seconds.
+
+**Tapping a jar no longer draws a note.**
+- **What draws a note:** shaking the phone, or the **Shake the jar** button. Taps on the jar are kept free for Easter eggs.
+- **The hint** says "Shake your phone, or tap the button", or "Tap the button for a random note" on the web or with shaking off.
+- **Setting:** Settings → Jars → **Drawing a note** → **Shake the phone to draw** (`Settings.jarShake`, on by default). Off stops listening to the accelerometer; the button still works.
+
+**Note picker** (`NotePicker.tsx`, used by Share and the Party):
+- **The header** is the search box, a **Filters** button (showing how many are on), Tick all and Untick all.
+- **The Filters panel:** type, **Only from**, **Leave out**, **Favourites**, **Explicit only** (only when explicit notes are on offer), and **Random 10 / 25 / 50** from what's shown.
+- **With the panel closed,** a line says what's filtered ("Filtered: Quotes · Not Peter") with **Clear**.
+- **Locked notes:** when explicit notes can be picked but the jar is locked, it says "2 locked notes aren't shown. Unlock to add explicit notes." with an **Unlock** button.
+  - The Party only shows this when the host allows explicit notes (`explicitAllowed`).
+  - This was why explicit notes never seemed to show up in a game: the picker only offers notes you can see right now.
+
+**Only these people** (Settings → **Who's in the jars**, which was "Hidden from the jars"):
+- **The list:** pick people, and only notes they said, told, or that are about them come out of the jars (`Settings.jarOnly`, `onlyInJar` in `model.ts`).
+- **Hidden people stay out either way.**
+- **Changing it** needs no passcode: it can only hide more, never show someone hidden.
+- **The Settings row** sums it up: "Everyone", "Only 2 people · 1 hidden".
+- **Merging or deleting a person** updates the list, as it does the hidden list.
+- **The Party's picker** still only leaves out hidden people; Only is for the jars.
+
+**Tested in the web preview:**
+- Tapping the jar does nothing, and the button still draws.
+- With Sam as the only person, the jar showed only Sam's 5 notes and the explicit jar only Sam's explicit one.
+- In the picker: Explicit only, Leave out Peter, the closed-panel summary, and the locked hint and Unlock in Share and in the Party (and no hint when the party doesn't allow explicit notes).
+- Copy code said "Copied".
+- The shaking switch saved.
+
+**Not tried:**
+- Shaking with the setting off (the web has no accelerometer).
+- Pasting the copied code (the preview can't read the clipboard back).
+
+---
+
 ## Tech notes
 
 - **Expo SDK 58.** Check the versioned docs before using any Expo API (see `AGENTS.md`).
@@ -540,16 +580,16 @@ New ideas go here, one line each. They get sorted into the plan before anything 
 
 **Brain dump for version 1.6 and later (2026-11-22).** Everything here still needs a chat about how it should work before anything is built. Nothing goes out on Expo (no `eas update`, no store build) until the user says they're happy. The user commits by hand; Claude says when to commit and on which branch.
 
-### Proposed for 1.6
+### Version 1.6
 
-A suggested order. Small, high-value fixes first, then the groundwork the fun stuff needs. Only the first is approved so far.
+Agreed 2026-11-22: these six are 1.6. They're all built on `feature/partial-dates` and go in as one pull request. Then the version becomes 1.6.0 and the update goes out, with [UPDATING-TO-1.6.md](UPDATING-TO-1.6.md) for people on 1.5.
 
-1. ~~**[Partial dates](#dates-and-logging)** and a **Now** button in the date picker. The biggest pain right now.~~ → built, see [1.6: Partial dates](#16-partial-dates).
-2. **Copy the party code** to the clipboard from the lobby (`expo-clipboard` is already installed).
-3. **[Tapping a jar no longer draws a note](#the-jar-tab),** so taps are free for Easter eggs. Plus a **Turn off shaking** setting.
-4. **[Party note picker fixes](#party-adding-notes):** an Explicit filter, and the random picks moved into a filters section.
-5. **[Show only in jars](#the-jar-tab),** the opposite of Hidden from jars.
-6. **[Secrets groundwork](#secrets-easter-eggs-badges-and-quests)** and one or two Easter eggs to try it out: "Hello?" (tap the jar 7 times) and "Who's there?" (save a knock-knock joke).
+1. ~~**[Partial dates](#dates-and-logging)** and a **Now** button in the date picker.~~ → built, see [1.6: Partial dates](#16-partial-dates).
+2. ~~**Copy the party code** to the clipboard from the lobby.~~ → built, see [1.6: Smaller changes](#16-smaller-changes).
+3. ~~**[Tapping a jar no longer draws a note](#the-jar-tab),** plus a **Turn off shaking** setting.~~ → built, see [1.6: Smaller changes](#16-smaller-changes).
+4. ~~**[Party note picker fixes](#party-adding-notes):** an Explicit filter, and the random picks moved into a filters section.~~ → built, see [1.6: Smaller changes](#16-smaller-changes).
+5. ~~**[Show only in jars](#the-jar-tab),** the opposite of Hidden from jars.~~ → built, see [1.6: Smaller changes](#16-smaller-changes).
+6. **[Secrets groundwork](#secrets-easter-eggs-badges-and-quests)** and one or two Easter eggs to try it out: "Hello?" (tap the jar 7 times) and "Who's there?" (save a knock-knock joke). Design to agree first.
 
 Next after that: the [note viewer](#viewing-notes), [sharing a note as a picture](#sharing-and-social), the [duplicate checker](#people-and-organising), and [Finish the Quote](#party-modes).
 
@@ -565,11 +605,8 @@ From the plan above, nothing has to come first:
 
 ### The jar tab
 
-- **Tapping a jar no longer draws a note.** Only shaking the phone or the **Shake the jar** button does. Two ways is enough, and taps are wanted for Easter eggs.
-  - All jars share one screen (`src/app/(tabs)/index.tsx`), so one change covers every jar.
-  - The hint "Shake your phone, or tap the jar" changes too, and so does "Tap it" on the web.
-- **Setting: turn off shaking.** The phone shaking does nothing; the button still works.
-- **Show only in jars:** the opposite of Settings → Hidden from jars. Pick people, and only their notes come out.
+- ~~**Tapping a jar no longer draws a note,** and a setting to turn off shaking.~~ → built, see [1.6: Smaller changes](#16-smaller-changes).
+- ~~**Show only in jars:** the opposite of Hidden from jars.~~ → built, see [1.6: Smaller changes](#16-smaller-changes).
 - **Surprise filters:** an optional "What are you in the mood for?" with Something old, Something recent and Favourites. Shaking stays fully random.
   - Now and then a little helper (a small robot, say) pops up: "Fancy a surprise?"
 - **Shelf view:** jars sit on a shelf. Tap one to zoom in, then shake it or go back. It could be an option next to today's swipe view, and it's needed for [The Last Jar](#a-quest-the-last-jar).
@@ -597,9 +634,7 @@ From the plan above, nothing has to come first:
 
 ### Party: adding notes
 
-- **Explicit notes are hard to add.** With the host allowing explicit notes, the picker has no Explicit filter. Explicit notes only appear in it while your jar is unlocked (it shows what you can see right now).
-  - **Add:** an Explicit chip, and an "Unlock to add explicit notes" hint when you're locked.
-- **Random 10 / 25 / 50** are handy but cluttered. Move them into the filters section.
+- ~~**Explicit notes are hard to add,** and **Random 10 / 25 / 50** clutter the picker.~~ → built: a Filters panel with Explicit only, and an Unlock hint. See [1.6: Smaller changes](#16-smaller-changes).
 - **Save from the party to your jar:** after Finish the Quote or Fact or Fiction, keep a great moment as a note or put it in a collection.
 
 ### Party modes

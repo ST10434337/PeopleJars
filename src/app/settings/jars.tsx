@@ -64,6 +64,22 @@ export default function JarSettings() {
         />
       </Card>
 
+      <SectionTitle style={ui.section}>Drawing a note</SectionTitle>
+      <Card style={ui.card}>
+        <SwitchRow
+          icon="phone-portrait-outline"
+          label="Shake the phone to draw"
+          hint={
+            settings.jarShake
+              ? 'Shaking the phone draws a note, like the Shake button.'
+              : 'Only the Shake button draws a note. Shaking the phone does nothing.'
+          }
+          value={settings.jarShake}
+          onChange={(v) => updateSettings({ jarShake: v })}
+          last
+        />
+      </Card>
+
       <SectionTitle style={ui.section}>How they look</SectionTitle>
       <Card style={ui.card}>
         <View style={[ui.inline, ui.rowBorder]}>
