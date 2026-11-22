@@ -11,6 +11,7 @@ import { Chip, EmptyState, SectionTitle, Segmented } from '@/components/ui';
 import { endOfDay, formatDate, startOfDay, startOfMonth, startOfYear, WEEK_ORDER, WEEKDAYS } from '@/lib/dates';
 import { useListName } from '@/lib/me';
 import { activeFilterCount, countByPerson, EMPTY_FILTERS, Filters, search } from '@/lib/query';
+import { saidEndMs, saidFromMs, saidStartMs } from '@/lib/said';
 import { useData } from '@/lib/store';
 import { colors, radius, space } from '@/lib/theme';
 import { EntryType } from '@/lib/types';
@@ -293,11 +294,11 @@ export function SearchView() {
         visible={pickingDate !== null}
         title={pickingDate === 'from' ? 'From' : 'To'}
         allowTime={false}
-        value={(pickingDate === 'from' ? filters.from : filters.to) ?? Date.now()}
+        value={saidFromMs((pickingDate === 'from' ? filters.from : filters.to) ?? Date.now(), false)}
         onClose={() => setPickingDate(null)}
-        onConfirm={(ms) => {
-          if (pickingDate === 'from') patch({ from: startOfDay(ms) });
-          else patch({ to: endOfDay(ms) });
+        onConfirm={(said) => {
+          if (pickingDate === 'from') patch({ from: saidStartMs(said) });
+          else patch({ to: saidEndMs(said) });
           setPickingDate(null);
         }}
       />

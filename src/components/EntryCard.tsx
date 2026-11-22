@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import React, { useState } from 'react';
 import { Pressable, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
 
-import { formatWhen } from '@/lib/dates';
+import { formatSaid } from '@/lib/said';
 import { useNoteResolve } from '@/lib/me';
 import { punchlineIndex } from '@/lib/model';
 import { useActions } from '@/lib/store';
@@ -220,7 +220,7 @@ export function EntryCard({
       <RelatedLine ids={entry.related.map((r) => r.id)} resolve={resolve} />
       <View style={styles.footer}>
         <Text style={styles.when} numberOfLines={1} onPress={open}>
-          {formatWhen(entry.saidAt, entry.hasTime)}
+          {formatSaid(entry.said)}
         </Text>
         {allParaphrase ? (
           <View style={[styles.badge, { backgroundColor: colors.paraphraseSoft }]}>

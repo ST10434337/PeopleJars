@@ -9,7 +9,7 @@ import { PersonPicker } from '@/components/PersonPicker';
 import { useGuard } from '@/components/SettingsKit';
 import { BottomBar, PairCode, PretendBanner, ShareGate, ShareProblem, Waiting } from '@/components/ShareKit';
 import { Button, Card, SectionTitle } from '@/components/ui';
-import { formatWhen } from '@/lib/dates';
+import { formatSaid } from '@/lib/said';
 import { useNoteResolve } from '@/lib/me';
 import { noteSignature } from '@/lib/model';
 import { goBack } from '@/lib/nav';
@@ -21,7 +21,7 @@ import { colors, radius, space } from '@/lib/theme';
 import { Person } from '@/lib/types';
 import { useShareLink } from '@/lib/useShareLink';
 
-type Phase = 'waiting' | 'receiving' | 'preview' | 'done' | 'lost' | 'problem';
+type Phase = 'waiting' | 'receiving' | 'preview' | 'done' | 'lost' | 'update' | 'problem';
 type Outcome = { added: number; newPeople: string[] } | 'declined';
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -86,11 +86,11 @@ function Receive() {
       ids.add(id);
       return id === n.id ? n : { ...n, id };
     });
-    const seen = new Set(allEntries.map((e) => noteSignature(e.saidAt, e.lines.map((l) => l.text))));
+    const seen = new Set(allEntries.map((e) => noteSignature(e.said, e.lines.map((l) => l.text))));
     const tick = new Set<string>();
     const already = new Set<string>();
     for (const n of notes) {
-      const sig = noteSignature(n.saidAt, n.lines.map((l) => l.text));
+      const sig = noteSignature(n.said, n.lines.map((l) => l.text));
       if (seen.has(sig)) already.add(n.id);
       else {
         tick.add(n.id);
@@ -151,6 +151,11 @@ function Receive() {
         setLostWhy('The connection dropped before everything arrived. Nothing was saved.');
         setPhase('lost');
       }
+    },
+    onWrongVersion: (why) => {
+      setAccepting(false);
+      setLostWhy(why);
+      setPhase('update');
     },
   });
 
@@ -285,7 +290,7 @@ function Receive() {
                     <NoteBody note={item} resolve={personFor} revealed={false} />
                   )}
                   <View style={styles.meta}>
-                    <Text style={styles.when}>{formatWhen(item.saidAt, item.hasTime)}</Text>
+                    <Text style={styles.when}>{formatSaid(item.said)}</Text>
                     {item.explicit ? <Text style={styles.tagExplicit}>[E]</Text> : null}
                     {dupes.has(item.id) ? <Text style={styles.tag}>Already in your jar</Text> : null}
                   </View>
@@ -399,10 +404,10 @@ function Receive() {
 
         {phase === 'problem' && problem ? <ShareProblem problem={problem} onRetry={again} /> : null}
 
-        {phase === 'lost' ? (
+        {phase === 'lost' || phase === 'update' ? (
           <Card style={{ alignItems: 'center', gap: space.md, paddingVertical: space.xl }}>
-            <Ionicons name="cloud-offline-outline" size={40} color={colors.sub} />
-            <Text style={styles.doneTitle}>Lost the connection</Text>
+            <Ionicons name={phase === 'update' ? 'download-outline' : 'cloud-offline-outline'} size={40} color={colors.sub} />
+            <Text style={styles.doneTitle}>{phase === 'update' ? 'One phone needs updating' : 'Lost the connection'}</Text>
             <Text style={styles.hint}>{lostWhy}</Text>
             <Button label="Wait for a friend again" onPress={again} />
           </Card>

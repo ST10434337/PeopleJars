@@ -16,7 +16,12 @@ import { directPeople, mapPeople, normalizeEntry } from './model';
 import { MAX_TEXT } from './nearby/transport';
 import type { Entry, Person } from './types';
 
-export const SHARE_VERSION = 1;
+/**
+ * Raise this whenever what goes between phones changes. Both phones check the
+ * other's hello and hang up on a different version, before anything is sent.
+ * 1: first version (no check). 2: dates keep only what is known (`said`), 1.6.
+ */
+export const SHARE_VERSION = 2;
 
 /**
  * Put in front of the name a phone shows while sharing. Every People Jars phone

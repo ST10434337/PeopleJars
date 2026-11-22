@@ -7,6 +7,7 @@ import {
   legacyWritePeople,
   legacyWriteSettings,
 } from './legacyStorage';
+import { isSaid, saidFromLegacy } from './said';
 import type { Entry, Person } from './types';
 
 /**
@@ -17,6 +18,11 @@ import type { Entry, Person } from './types';
  * transaction that only commits if every note made it across. The old storage
  * is left untouched as a fallback. If the database cannot be opened at all, the
  * app keeps using the old storage instead.
+ *
+ * The first time 1.6 runs, every note's date is rewritten from `saidAt` (epoch
+ * ms) and `hasTime` to `said`, which keeps only the parts that are known (see
+ * `said.ts`). Also all or nothing; if it fails, notes are converted as they load
+ * and it is tried again next start.
  */
 
 const DB_NAME = 'peoplejars.db';
@@ -75,6 +81,34 @@ async function migrate(db: SQLite.SQLiteDatabase) {
   });
 }
 
+/** A stored note rewritten with `said` in place of `saidAt` and `hasTime`, or null if it needs no change. */
+function withSaid(data: string): string | null {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(data);
+  } catch {
+    return null;
+  }
+  if (!raw || typeof raw !== 'object') return null;
+  const { saidAt, hasTime, ...rest } = raw as Record<string, unknown>;
+  if (!('saidAt' in raw) && !('hasTime' in raw) && 'said' in raw) return null;
+  return JSON.stringify({ ...rest, said: isSaid(rest.said) ? rest.said : saidFromLegacy(saidAt, hasTime) });
+}
+
+/** 1.6: rewrites every note's date as `said`, all or nothing. */
+async function migrateDates(db: SQLite.SQLiteDatabase) {
+  const rows = await db.getAllAsync<{ id: string; data: string }>('SELECT id, data FROM entries');
+  const changed: string[][] = [];
+  for (const row of rows) {
+    const data = withSaid(row.data);
+    if (data != null) changed.push([data, row.id]);
+  }
+  await db.withTransactionAsync(async () => {
+    await runMany(db, 'UPDATE entries SET data = ? WHERE id = ?', changed);
+    await db.runAsync(UPSERT_KV, 'datesAsText', new Date().toISOString());
+  });
+}
+
 export async function loadAll(): Promise<LegacyData> {
   let db: SQLite.SQLiteDatabase;
   try {
@@ -86,6 +120,13 @@ export async function loadAll(): Promise<LegacyData> {
     mode = 'legacy';
     storageKind = 'key-value storage (fallback)';
     return legacyRead();
+  }
+  try {
+    const datesDone = await db.getFirstAsync<{ value: string }>('SELECT value FROM kv WHERE key = ?', 'datesAsText');
+    if (!datesDone) await migrateDates(db);
+  } catch (err) {
+    // Nothing is lost: normalizeEntry converts old dates as they load, and this runs again next start.
+    console.warn('People Jars: could not rewrite note dates yet', err);
   }
   const [entryRows, peopleRows, settingsRow] = await Promise.all([
     db.getAllAsync<{ data: string }>('SELECT data FROM entries ORDER BY rowid'),

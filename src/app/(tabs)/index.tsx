@@ -21,19 +21,24 @@ import {
 import { NoteBody, RelatedLine } from '@/components/EntryCard';
 import { Jar } from '@/components/Jar';
 import { PasscodeModal } from '@/components/PasscodeModal';
+import { Echo } from '@/components/secrets/Echo';
 import { Button } from '@/components/ui';
-import { formatWhen } from '@/lib/dates';
+import { formatSaid } from '@/lib/said';
 import { JAR_TITLE, jarCapacity, jarKinds, jarPool, JarPool, POTION_COLORS, UNLOCK_AT } from '@/lib/jars';
 import { useNoteResolve } from '@/lib/me';
 import { countTypes } from '@/lib/query';
 import { useActions, useData, useLock, useSettings } from '@/lib/store';
 import { colors, noteColors, space } from '@/lib/theme';
 import { Entry, JarKind } from '@/lib/types';
+import { useSecrets } from '@/lib/useSecrets';
 
 const NATIVE = Platform.OS !== 'web';
 /** Total acceleration, in g, that counts as a shake (resting is about 1). */
 const SHAKE_G = 1.8;
 const ALL_KINDS: JarKind[] = ['normal', 'jokes', 'facts', 'explicit'];
+/** The "Hello?" secret: this many taps on a jar, each within TAP_GAP_MS of the last. */
+const HELLO_TAPS = 7;
+const TAP_GAP_MS = 1500;
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -68,6 +73,10 @@ export default function JarScreen() {
   }));
   const busy = useRef(false);
   const lastId = useRef<string | null>(null);
+  const { find } = useSecrets();
+  /** The "Hello?" echo playing over a jar, if any. */
+  const [echo, setEcho] = useState<{ kind: JarKind; key: number } | null>(null);
+  const taps = useRef<{ kind: JarKind; n: number; last: number }>({ kind: 'normal', n: 0, last: 0 });
   const pager = useRef<React.ComponentRef<typeof ScrollView>>(null);
 
   // [E] notes are visible when there is no passcode, or once it has been entered.
@@ -168,6 +177,29 @@ export default function JarScreen() {
     [pools, caps, anim, settings.potionColor],
   );
 
+  /** Tapping a jar doesn't draw a note, but tap it 7 times quickly and something inside answers. */
+  const tapJar = useCallback(
+    (kind: JarKind) => {
+      const now = Date.now();
+      const t = taps.current;
+      t.n = t.kind === kind && now - t.last < TAP_GAP_MS ? t.n + 1 : 1;
+      t.kind = kind;
+      t.last = now;
+      if (t.n < HELLO_TAPS) return;
+      t.n = 0;
+      setEcho({ kind, key: now });
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+      Animated.sequence(
+        [0.25, -0.2, 0.1, 0].map((to) =>
+          Animated.timing(anim.wobble[kind], { toValue: to, duration: 90, easing: Easing.inOut(Easing.quad), useNativeDriver: NATIVE }),
+        ),
+      ).start();
+      // The pop-up waits until the echoes have faded.
+      find('hello', 2800);
+    },
+    [anim, find],
+  );
+
   // Keep the latest `shake` and jar reachable from the sensor listener without resubscribing.
   const shakeRef = useRef(() => shake(current));
   useEffect(() => {
@@ -180,10 +212,11 @@ export default function JarScreen() {
     Animated.spring(anim.pop, { toValue: 1, friction: 6, tension: 70, useNativeDriver: NATIVE }).start();
   }, [picked, anim]);
 
-  // Listen for a physical shake only while this tab is on screen.
+  // Listen for a physical shake only while this tab is on screen, and only if shaking is switched on.
+  const shakeOn = settings.jarShake;
   useFocusEffect(
     useCallback(() => {
-      if (!NATIVE) return;
+      if (!NATIVE || !shakeOn) return;
       let last = 0;
       let sub: { remove: () => void } | undefined;
       try {
@@ -200,14 +233,14 @@ export default function JarScreen() {
         // No accelerometer: the button still works.
       }
       return () => sub?.remove();
-    }, []),
+    }, [shakeOn]),
   );
 
   const resolve = useNoteResolve();
 
   const when = (e: Entry) => {
     if (!settings.jarShowDate) return '';
-    return formatWhen(e.saidAt, settings.jarShowTime && e.hasTime);
+    return formatSaid(e.said, settings.jarShowTime);
   };
 
   const dotColor = (k: JarKind) =>
@@ -242,7 +275,11 @@ export default function JarScreen() {
       if (withHidden > 0) {
         empty = (
           <>
-            <Text style={styles.hint}>Everyone in this jar is hidden. Change who is hidden in Settings.</Text>
+            <Text style={styles.hint}>
+              {settings.jarOnly.length
+                ? 'Nobody in this jar is on your "Only these people" list, or they are hidden. Change who is in the jars in Settings.'
+                : 'Everyone in this jar is hidden. Change who is hidden in Settings.'}
+            </Text>
             <Button label="Settings" icon="settings-outline" variant="ghost" onPress={() => router.push('/settings/hidden')} style={styles.cta} />
           </>
         );
@@ -273,11 +310,8 @@ export default function JarScreen() {
         <Text style={styles.count}>{headline}</Text>
         <Text style={styles.sub}>{sub}</Text>
 
-        <Pressable
-          onPress={() => shake(kind)}
-          style={styles.jarWrap}
-          accessibilityRole="button"
-          accessibilityLabel={`Shake the ${JAR_TITLE[kind].toLowerCase()} for a random note`}>
+        {/* Tapping the jar doesn't draw a note: shaking the phone or the button does. Taps are for secrets. */}
+        <Pressable style={styles.jarWrap} onPress={() => tapJar(kind)} accessible={false}>
           <Jar
             kind={kind}
             count={notes.length}
@@ -289,16 +323,17 @@ export default function JarScreen() {
             potionColor={kind === 'explicit' ? settings.potionColor : 'purple'}
             potionShape={kind === 'explicit' ? potionShape : 'bottle'}
           />
+          {echo?.kind === kind ? <Echo key={echo.key} onDone={() => setEcho(null)} /> : null}
         </Pressable>
 
         {empty ?? (
           <>
             <Text style={styles.hint}>
               {full
-                ? `It's full to the brim. ${NATIVE ? 'Shake it' : 'Tap it'} and watch the ${explicit ? 'cork' : 'lid'}.`
-                : NATIVE
-                  ? 'Shake your phone, or tap the jar.'
-                  : 'Tap the jar.'}
+                ? `It's full to the brim. Shake it and watch the ${explicit ? 'cork' : 'lid'}.`
+                : NATIVE && shakeOn
+                  ? 'Shake your phone, or tap the button.'
+                  : 'Tap the button for a random note.'}
             </Text>
             <Button
               label={explicit ? 'Shake the explicit jar' : 'Shake the jar'}

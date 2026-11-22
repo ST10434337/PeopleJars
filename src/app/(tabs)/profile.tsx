@@ -7,6 +7,7 @@ import { Avatar, Button, Card, MeTag } from '@/components/ui';
 import { getTransport } from '@/lib/nearby';
 import { useData, useMe } from '@/lib/store';
 import { colors, space } from '@/lib/theme';
+import { useSecrets } from '@/lib/useSecrets';
 
 /** Profile: you, your people, swapping notes with friends (coming soon) and settings. */
 export default function ProfileScreen() {
@@ -14,6 +15,7 @@ export default function ProfileScreen() {
   const { meId } = useMe();
   const me = meId ? peopleById[meId] : undefined;
   const canShare = !!getTransport();
+  const secrets = useSecrets();
 
   return (
     <ScrollView contentContainerStyle={ui.content}>
@@ -55,6 +57,19 @@ export default function ProfileScreen() {
           last
         />
       </Card>
+
+      {/* Only there once a secret has been found, so nothing hints that it exists. */}
+      {secrets.count > 0 ? (
+        <Card style={[ui.card, ui.section]}>
+          <Row
+            icon="key-outline"
+            label="Secret cabinet"
+            hint={`${secrets.count} of ${secrets.total} found`}
+            onPress={() => router.push('/secrets')}
+            last
+          />
+        </Card>
+      ) : null}
 
       <Card style={[ui.card, ui.section]}>
         <Row

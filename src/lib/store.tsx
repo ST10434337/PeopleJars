@@ -2,10 +2,11 @@ import * as Crypto from 'expo-crypto';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
-import { startOfDay } from './dates';
+import { compareSaid, saidFromMs } from './said';
 import { loadAll, saveEntries, savePeople, saveSettings } from './db';
 import { UNLOCK_AT } from './jars';
 import { isLockable, mapPeople, normalizeEntry } from './model';
+import { isMark, makeMark, mergeMarks, readMarks } from './secrets';
 import { personColors } from './theme';
 import { DEFAULT_SETTINGS, Entry, EntryDraft, EntryType, Person, QuoteLine, Settings } from './types';
 
@@ -43,6 +44,8 @@ function readSettings(raw: string | null): Settings {
   };
   if (rest.explicitInAllJars === undefined && typeof explicitInNormalJar === 'boolean') s.explicitInAllJars = explicitInNormalJar;
   if (!Array.isArray(s.jarHidden)) s.jarHidden = [];
+  if (!Array.isArray(s.jarOnly)) s.jarOnly = [];
+  s.marks = Array.isArray(s.marks) ? s.marks.filter(isMark) : [];
   if (typeof s.phoneId !== 'string') s.phoneId = '';
   s.friends = Array.isArray(s.friends)
     ? s.friends.filter((f) => f && typeof f.phoneId === 'string' && typeof f.personId === 'string')
@@ -72,8 +75,7 @@ export function newDraft(type: EntryType = 'quote'): EntryDraft {
     wording: 'direct',
     related: [],
     dateMode: 'now',
-    date: Date.now(),
-    hasTime: false,
+    said: saidFromMs(Date.now(), false),
     explicit: false,
     starred: false,
   };
@@ -94,9 +96,8 @@ export function entryToDraft(e: Entry): EntryDraft {
     punchline,
     wording: e.type === 'joke' ? (e.lines[0]?.kind ?? 'direct') : 'direct',
     related: e.related.map((r) => r.id),
-    dateMode: e.saidAt == null ? 'none' : 'date',
-    date: e.saidAt ?? Date.now(),
-    hasTime: e.hasTime,
+    dateMode: e.said == null ? 'none' : 'date',
+    said: e.said ?? saidFromMs(Date.now(), false),
     explicit: e.explicit,
     starred: e.starred,
   };
@@ -111,15 +112,7 @@ function cleanLine(l: QuoteLine): QuoteLine {
 
 /** The parts of an Entry that come from the form. */
 export function draftFields(d: EntryDraft, now: number) {
-  let saidAt: number | null = null;
-  let hasTime = false;
-  if (d.dateMode === 'now') {
-    saidAt = now;
-    hasTime = true;
-  } else if (d.dateMode === 'date') {
-    saidAt = d.hasTime ? d.date : startOfDay(d.date);
-    hasTime = d.hasTime;
-  }
+  const said = d.dateMode === 'now' ? saidFromMs(now, true) : d.dateMode === 'date' ? d.said : null;
 
   const filled = d.lines.filter((l) => l.text.trim().length > 0);
   let lines: QuoteLine[];
@@ -146,7 +139,7 @@ export function draftFields(d: EntryDraft, now: number) {
   }
 
   const related = [...new Set(d.related)].map((id) => ({ kind: 'person' as const, id }));
-  return { type: d.type, ownerId, lines, context, punchlineId, related, saidAt, hasTime, explicit: d.explicit, starred: d.starred };
+  return { type: d.type, ownerId, lines, context, punchlineId, related, said, explicit: d.explicit, starred: d.starred };
 }
 
 export function draftToEntry(d: EntryDraft, source: Entry['source'] = 'manual'): Entry {
@@ -158,12 +151,15 @@ async function hashPin(pin: string, salt: string): Promise<string> {
   return Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, `${salt}:${pin}`);
 }
 
-/** Newest first; notes with no date go last, newest-added first. */
+/**
+ * Newest first; notes with no date go last, newest-added first. A note with only
+ * a year or a month comes after the exact dates inside it ('2024' after 5 Jan 2024).
+ */
 export function byNewest(a: Entry, b: Entry): number {
-  if (a.saidAt == null && b.saidAt == null) return b.createdAt - a.createdAt;
-  if (a.saidAt == null) return 1;
-  if (b.saidAt == null) return -1;
-  return b.saidAt - a.saidAt || b.createdAt - a.createdAt;
+  if (a.said == null && b.said == null) return b.createdAt - a.createdAt;
+  if (a.said == null) return 1;
+  if (b.said == null) return -1;
+  return compareSaid(b.said, a.said) || b.createdAt - a.createdAt;
 }
 
 // ---------------------------------------------------------------------------
@@ -226,6 +222,11 @@ export interface ActionsValue {
   exportBackup: () => string;
   restoreBackup: (json: string) => { people: number; entries: number };
   eraseAll: () => void;
+  /**
+   * Saves that a secret was found. Returns null if it already had been;
+   * otherwise whether it's the first secret ever found here.
+   */
+  findSecret: (id: string) => { first: boolean } | null;
 }
 
 type StoreValue = DataValue & LockValue & ActionsValue & { settings: Settings };
@@ -401,21 +402,24 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   /**
    * Keeps settings that point at people in step when someone is merged, or deleted (toId null):
-   * the jars' hidden list, Me, and remembered friends' phones.
+   * the jars' hidden and "show only" lists, Me, and remembered friends' phones.
    */
   const remapSettingsPerson = useCallback(
     (fromId: string, toId: string | null) => {
       const s = settingsRef.current;
       const hiddenHit = s.jarHidden.includes(fromId);
+      const onlyHit = s.jarOnly.includes(fromId);
       const meHit = s.meId === fromId;
       const friendsHit = s.friends.some((f) => f.personId === fromId);
-      if (!hiddenHit && !meHit && !friendsHit) return;
+      if (!hiddenHit && !onlyHit && !meHit && !friendsHit) return;
       const next = { ...s };
-      if (hiddenHit) {
-        const hidden = s.jarHidden.filter((x) => x !== fromId);
-        if (toId && !hidden.includes(toId)) hidden.push(toId);
-        next.jarHidden = hidden;
-      }
+      const swap = (list: string[]) => {
+        const out = list.filter((x) => x !== fromId);
+        if (toId && !out.includes(toId)) out.push(toId);
+        return out;
+      };
+      if (hiddenHit) next.jarHidden = swap(s.jarHidden);
+      if (onlyHit) next.jarOnly = swap(s.jarOnly);
       if (meHit) next.meId = toId;
       if (friendsHit) {
         next.friends = toId
@@ -553,12 +557,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       people: peopleRef.current,
       entries: entriesRef.current,
       meId: settingsRef.current.meId,
+      // Found secrets, scrambled: see secrets.ts.
+      marks: settingsRef.current.marks,
     });
   }, []);
 
   const restoreBackup = useCallback(
     (json: string) => {
-      const data = JSON.parse(json) as { app?: string; people?: Person[]; entries?: unknown[]; meId?: unknown };
+      const data = JSON.parse(json) as { app?: string; people?: Person[]; entries?: unknown[]; meId?: unknown; marks?: unknown };
       if (data.app !== 'people-jars' || !Array.isArray(data.people) || !Array.isArray(data.entries)) {
         throw new Error('That does not look like a People Jars backup.');
       }
@@ -599,6 +605,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (backupMe && !(currentMe && nextPeople.some((p) => p.id === currentMe))) {
         setSettings({ ...settingsRef.current, meId: backupMe });
       }
+      // Secrets found before come back too (only ones that check out; see secrets.ts).
+      if (Array.isArray(data.marks)) {
+        const merged = mergeMarks(settingsRef.current.marks, data.marks);
+        if (merged.length !== settingsRef.current.marks.length) setSettings({ ...settingsRef.current, marks: merged });
+      }
       return { people: addedPeople, entries: addedEntries };
     },
     [setEntries, setPeople, setSettings],
@@ -608,10 +619,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setPeople([]);
     setEntries([]);
     const s = settingsRef.current;
-    if (s.jarHidden.length || s.meId || s.friends.length) {
-      setSettings({ ...s, jarHidden: [], meId: null, friends: [] });
+    if (s.jarHidden.length || s.jarOnly.length || s.meId || s.friends.length || s.marks.length) {
+      setSettings({ ...s, jarHidden: [], jarOnly: [], meId: null, friends: [], marks: [] });
     }
   }, [setEntries, setPeople, setSettings]);
+
+  const findSecret = useCallback(
+    (id: string) => {
+      const marks = settingsRef.current.marks;
+      const found = readMarks(marks);
+      if (id in found) return null;
+      setSettings({ ...settingsRef.current, marks: [...marks, makeMark(id, Date.now())] });
+      return { first: Object.keys(found).length === 0 };
+    },
+    [setSettings],
+  );
 
   // ---- derived ------------------------------------------------------------
 
@@ -668,6 +690,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       exportBackup,
       restoreBackup,
       eraseAll,
+      findSecret,
     }),
     [
       addPerson,
@@ -691,6 +714,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       exportBackup,
       restoreBackup,
       eraseAll,
+      findSecret,
     ],
   );
 

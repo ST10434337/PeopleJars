@@ -1,3 +1,4 @@
+import { isSaid, saidFromLegacy } from './said';
 import type { Entry, EntryType, QuoteKind, QuoteLine, RelatedRef } from './types';
 
 export const TYPE_LABEL: Record<EntryType, string> = { quote: 'Quote', joke: 'Joke', fact: 'Fact' };
@@ -6,7 +7,8 @@ const asString = (v: unknown): string => (typeof v === 'string' ? v : v == null 
 
 /**
  * Brings a stored or restored note up to the current shape. Notes saved before
- * jokes and facts existed have no type, so they become quotes.
+ * jokes and facts existed have no type, so they become quotes. Notes from before
+ * 1.6 have `saidAt` and `hasTime` instead of `said`.
  */
 export function normalizeEntry(raw: unknown, makeId: () => string): Entry | null {
   if (!raw || typeof raw !== 'object') return null;
@@ -38,8 +40,7 @@ export function normalizeEntry(raw: unknown, makeId: () => string): Entry | null
     context: type === 'fact' ? '' : asString(e.context),
     punchlineId,
     related,
-    saidAt: typeof e.saidAt === 'number' ? e.saidAt : null,
-    hasTime: !!e.hasTime,
+    said: isSaid(e.said) ? e.said : saidFromLegacy(e.saidAt, e.hasTime),
     explicit: !!e.explicit,
     starred: !!e.starred,
     createdAt: typeof e.createdAt === 'number' ? e.createdAt : Date.now(),
@@ -50,8 +51,8 @@ export function normalizeEntry(raw: unknown, makeId: () => string): Entry | null
 }
 
 /** Same date and same words = the same note. Used to spot duplicates when importing or receiving notes. */
-export function noteSignature(saidAt: number | null, texts: string[]): string {
-  return `${saidAt ?? 'x'}|${texts.join('|').toLowerCase()}`;
+export function noteSignature(said: string | null, texts: string[]): string {
+  return `${said ?? 'x'}|${texts.join('|').toLowerCase()}`;
 }
 
 export interface Credit {
@@ -115,6 +116,12 @@ export function punchlineIndex(e: Pick<Entry, 'type' | 'lines' | 'punchlineId'>)
 export function hiddenFromJar(e: Entry, hidden: string[]): boolean {
   if (!hidden.length) return false;
   return directPeople(e).some((id) => hidden.includes(id));
+}
+
+/** With a "show only" list set, a note comes out of the jars only if someone on it speaks in it, told it, or it is about them. */
+export function onlyInJar(e: Entry, only: string[]): boolean {
+  if (!only.length) return true;
+  return directPeople(e).some((id) => only.includes(id));
 }
 
 /** Hidden while the passcode lock is on: anything marked [E]. */

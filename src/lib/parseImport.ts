@@ -1,3 +1,4 @@
+import { saidFromMs } from './said';
 import type { QuoteKind } from './types';
 
 /**
@@ -21,8 +22,8 @@ export interface ParsedLine {
 export interface ParsedEntry {
   lines: ParsedLine[];
   context: string;
-  saidAt: number | null;
-  hasTime: boolean;
+  /** When it was said (see said.ts): a day, or a day and time. null = no date. */
+  said: string | null;
   explicit: boolean;
   raw: string;
 }
@@ -377,8 +378,7 @@ export function parseImport(input: string, opts: ParseOptions): ParsedEntry[] {
     out.push({
       lines: parsed.lines,
       context: parsed.context,
-      saidAt: msg.stamp?.ms ?? null,
-      hasTime: msg.stamp?.hasTime ?? false,
+      said: msg.stamp ? saidFromMs(msg.stamp.ms, msg.stamp.hasTime) : null,
       explicit: parsed.explicit,
       raw: msg.raw.trim(),
     });

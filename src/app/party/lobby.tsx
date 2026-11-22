@@ -1,11 +1,13 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import * as Clipboard from 'expo-clipboard';
 import { router, Stack } from 'expo-router';
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { PartyBanner, Tag } from '@/components/party/PartyKit';
 import { StepButton, SwitchRow, ui } from '@/components/SettingsKit';
 import { Avatar, Button, Card, EmptyState, SectionTitle } from '@/components/ui';
+import { notify } from '@/lib/confirm';
 import { useParty, usePartyView } from '@/lib/party/session';
 import { MAX_PLAYERS, MIN_PLAYERS } from '@/lib/party/types';
 import { useSettings } from '@/lib/store';
@@ -58,6 +60,7 @@ export default function LobbyScreen() {
       <Card style={{ alignItems: 'center', gap: 4 }}>
         <Text style={styles.codeLabel}>PARTY CODE</Text>
         <Text style={styles.code}>{`${view.code.slice(0, 3)} ${view.code.slice(3)}`}</Text>
+        <CopyCode code={view.code} />
         <Text style={styles.hint}>
           {view.isHost
             ? 'Friends open Party → Join a party, pick this one and type this code.'
@@ -194,6 +197,26 @@ export default function LobbyScreen() {
       )}
     </ScrollView>
   );
+}
+
+/** Copies the 6 digits, to paste into a message to friends. Says "Copied" for a moment. */
+function CopyCode({ code }: { code: string }) {
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
+  const copy = async () => {
+    try {
+      await Clipboard.setStringAsync(code);
+      setCopied(true);
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = setTimeout(() => setCopied(false), 2000);
+    } catch {
+      notify('Could not copy the code');
+    }
+  };
+  return <Button label={copied ? 'Copied' : 'Copy code'} icon={copied ? 'checkmark' : 'copy-outline'} variant="ghost" small onPress={copy} />;
 }
 
 const styles = StyleSheet.create({

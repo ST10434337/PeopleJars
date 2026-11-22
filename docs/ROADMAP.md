@@ -2,7 +2,7 @@
 
 The master plan for the next version, kept in one file so any chat can pick it up.
 
-**Status:** planning. Nothing here is built yet. Don't implement a section until it has been approved in chat.
+**Status:** steps 1–6 shipped in 1.5.0. Version 1.6.0 is built on `feature/partial-dates`: [partial dates](#16-partial-dates), the [smaller changes](#16-smaller-changes) and [secrets](#16-secrets). Next: the pull request, then build the APK, try it on your own phone, and send it with [UPDATING-TO-1.6.md](UPDATING-TO-1.6.md). Don't implement a section until it has been approved in chat.
 
 How to use this file:
 
@@ -406,6 +406,157 @@ Also worth trying:
 
 ---
 
+## 1.6: Partial dates
+
+**What:** a note keeps only the part of the date you know: a year, a month, a day, or a day and time. Missing parts are never filled in, so a quote from "2024" isn't on 1 January and isn't in January.
+
+**Updating from 1.5:** [UPDATING-TO-1.6.md](UPDATING-TO-1.6.md) is the guide to hand people on 1.5: backing up, installing over the top, what happens to their notes and backups, and what to do if something goes wrong. Keep its "What's new" list up to date as more 1.6 features land.
+
+**Saved as** `Entry.said`, ISO 8601 with reduced precision, in wall-clock time (`src/lib/said.ts`):
+
+| You know | Saved as | Shown as |
+| --- | --- | --- |
+| Year | `2024` | 2024 |
+| Month and year | `2024-03` | March 2024 |
+| The day | `2024-03-14` | Thu, 14 Mar 2024 |
+| Day and time | `2024-03-14T13:50` | Thu, 14 Mar 2024 · 13:50 |
+| Nothing | `null` | Date unknown |
+
+- **Sorting:** the text sorts as it is. Newest first, "2024" comes after everything dated within 2024, and "March 2024" after everything dated within March.
+- **Replaces** `saidAt` (epoch ms) and `hasTime`. `normalizeEntry` still reads those, so old backups and shared notes convert on the way in.
+- **Moving existing notes:** the first time 1.6 opens, `db.ts` rewrites every note in one transaction and records `datesAsText` in the `kv` table. If it fails, notes convert as they load and it tries again next start. Every old note becomes a day, or a day and time.
+
+**Picking:** the editor keeps **Just now · Pick a date · No date**. The picker has a **Day · Month · Year** switch.
+- Day mode: the calendar, with Include time.
+- Month mode: 12 months, with arrows to change the year.
+- Year mode: 12 years at a time.
+- **The Today button** becomes This month or This year in the other modes. In Day mode with a time switched on, it fills in the time now too.
+- **Switching modes never guesses a part:** going from Year to Month says "Pick a month." until you do.
+- **Search's From / To pickers** stay day-only.
+
+**What each place counts:**
+
+| | Year | Month | Day | Day and time |
+| --- | --- | --- | --- | --- |
+| Stats: All time and a year's totals | ✓ | ✓ | ✓ | ✓ |
+| Stats: a month's totals, the per-month chart | – | ✓ | ✓ | ✓ |
+| Stats: day of the week, busiest day; weekday filters | – | – | ✓ | ✓ |
+| Stats: time of day | – | – | – | ✓ |
+
+- **Stats captions:** under the per-month and weekday charts, a line says how many notes aren't in that chart ("Not in this chart: 1 note from 2024 with no month").
+- **Search date range:** a note only matches if its whole period fits inside the range. "2024" matches all of 2024, but not March 2024 or 1 January 2024.
+- **CSV:** Date is `2024`, `2024-03` or `2024-03-14`. Time and Day are blank unless known. Spreadsheets may show `2024-03` as "Mar-24"; the file itself is right.
+- **Other phones:** `PARTY_VERSION` is 3 and `SHARE_VERSION` is 2, so 1.5 phones can't play or share with 1.6 ones.
+
+**Tested (web preview, 2026-11-22):**
+- **The helpers:** 50 checks covering valid dates, building, display, sorting, ranges and the future tag.
+- **The CSV export.**
+- **The editor:** a year-only note and a month-only note saved through it.
+- **Old notes:** old-style notes converted on load and were rewritten on save.
+- **Explore:** sort order, and a 1 January 2024 search that left out the "2024" note.
+- **Stats:** the per-month, weekday and time charts, and their captions.
+- **Share with the pretend friend:** a year-only joke received as "2025".
+- **Version check:** a pretend version-1 friend refused with "One phone needs updating".
+
+**Not tried yet:**
+- The database move on a real phone (the web preview uses local storage, not SQLite).
+- A party with a partial-date note.
+- Sharing between two real phones on 1.6.
+
+---
+
+## 1.6: Smaller changes
+
+Built 2026-11-22 on `feature/partial-dates`, which holds all of 1.6 until it goes in as one pull request.
+
+**Copy the party code:** a **Copy code** button under the code in the lobby copies the 6 digits (`expo-clipboard`) and says "Copied" for 2 seconds.
+
+**Tapping a jar no longer draws a note.**
+- **What draws a note:** shaking the phone, or the **Shake the jar** button. Taps on the jar are kept free for Easter eggs.
+- **The hint** says "Shake your phone, or tap the button", or "Tap the button for a random note" on the web or with shaking off.
+- **Setting:** Settings → Jars → **Drawing a note** → **Shake the phone to draw** (`Settings.jarShake`, on by default). Off stops listening to the accelerometer; the button still works.
+
+**Note picker** (`NotePicker.tsx`, used by Share and the Party):
+- **The header** is the search box, a **Filters** button (showing how many are on), Tick all and Untick all.
+- **The Filters panel:** type, **Only from**, **Leave out**, **Favourites**, **Explicit only** (only when explicit notes are on offer), and **Random 10 / 25 / 50** from what's shown.
+- **With the panel closed,** a line says what's filtered ("Filtered: Quotes · Not Peter") with **Clear**.
+- **Locked notes:** when explicit notes can be picked but the jar is locked, it says "2 locked notes aren't shown. Unlock to add explicit notes." with an **Unlock** button.
+  - The Party only shows this when the host allows explicit notes (`explicitAllowed`).
+  - This was why explicit notes never seemed to show up in a game: the picker only offers notes you can see right now.
+
+**Only these people** (Settings → **Who's in the jars**, which was "Hidden from the jars"):
+- **The list:** pick people, and only notes they said, told, or that are about them come out of the jars (`Settings.jarOnly`, `onlyInJar` in `model.ts`).
+- **Hidden people stay out either way.**
+- **Changing it** needs no passcode: it can only hide more, never show someone hidden.
+- **The Settings row** sums it up: "Everyone", "Only 2 people · 1 hidden".
+- **Merging or deleting a person** updates the list, as it does the hidden list.
+- **The Party's picker** still only leaves out hidden people; Only is for the jars.
+
+**Tested in the web preview:**
+- Tapping the jar does nothing, and the button still draws.
+- With Sam as the only person, the jar showed only Sam's 5 notes and the explicit jar only Sam's explicit one.
+- In the picker: Explicit only, Leave out Peter, the closed-panel summary, and the locked hint and Unlock in Share and in the Party (and no hint when the party doesn't allow explicit notes).
+- Copy code said "Copied".
+- The shaking switch saved.
+
+**Not tried:**
+- Shaking with the setting off (the web has no accelerometer).
+- Pasting the copied code (the preview can't read the clipboard back).
+
+---
+
+## 1.6: Secrets
+
+The groundwork for Easter eggs, badges and quests (see [Secrets in the inbox](#secrets-easter-eggs-badges-and-quests)), plus the first two Easter eggs. Built 2026-11-22.
+
+**The list:** `SECRETS` in `src/lib/secrets.ts`.
+- **Each secret has:** an id, a shelf (`egg` or `badge`), a name, an icon, and how it was found.
+- **Adding one:** add it to the end of the list, then trigger it with `useSecrets().find(id, delayMs)`.
+- **Never rename or reuse an id:** saved marks are made from it.
+
+**How found secrets are saved: scrambled "marks".**
+- **What a mark is:** a token made from the secret's id and when it was found, a dot, then the time in base 36, e.g. `13ryqm2538y.mws3rxb8`. They're kept in `Settings.marks` and in backups (`marks`).
+- **A backup never names a secret,** found or not.
+- **An edited or made-up mark matches nothing and is ignored,** so you can't tick secrets off by editing a backup.
+- **Marks from a newer app are kept but not shown,** so they survive a restore into an older version and back.
+- **Restoring a backup** only adds secrets. A secret already found here keeps this phone's date.
+- **Erase everything** clears them.
+- **This hides secrets; it doesn't secure them.** The scramble is a 53-bit hash with a fixed "pepper", so someone reading the app's code could still make marks.
+
+**The secret cabinet** (`src/app/secrets.tsx`, Profile → **Secret cabinet**):
+- **The Profile row** only appears once something has been found, with "1 of 2 found".
+- **Shelves:** Easter eggs and Badges. Badges is empty for now ("Nothing on this shelf yet").
+- **A found secret** shows its icon, name, how it was found and the date.
+- **The rest** show a padlock and "???".
+
+**"Secret found" pop-up** (`SecretFound.tsx`, mounted once at the root):
+- **When:** the first time each secret is found, wherever you are, after the egg has played out.
+- **What it shows:** the secret's name and **Open the secret cabinet**.
+- **The very first secret ever** also says the cabinet has appeared on Profile.
+- **Finding one again** plays the egg but no pop-up.
+
+**The two Easter eggs:**
+
+| Name | Trigger | What happens |
+| --- | --- | --- |
+| Hello? | Tap any jar 7 times, each tap within 1.5 seconds of the last (`HELLO_TAPS`, `TAP_GAP_MS` in the Jar tab) | A "Hello?" bubble rises out of the jar, then two fainter echoes ("hello?", "…hello?"). The jar wobbles slightly, with a light buzz. (`Echo.tsx`) |
+| Who's There? | Save a joke on the Log tab with "knock knock" anywhere in it, however it's punctuated (`KNOCK_KNOCK`) | A small jar pops up over the form, knocks twice (wobble and buzz), asks "Who's there?", and goes. (`KnockKnock.tsx`) |
+
+No sounds yet; those come with the sound design.
+
+**Tested in the web preview:**
+- **The marks:** 11 checks, including no secret name inside a mark, and edited or made-up marks rejected.
+- **Hello?:** 7 taps on the jar played the echo, then the first-secret pop-up appeared. Its button opened the cabinet showing "1 of 2 found", and the Profile row appeared.
+- **What's saved:** only the scrambled mark, with no "hello" anywhere in the settings.
+- **Who's There?:** a knock-knock joke played the small jar. The "Who's there?" bubble was on screen for about 2 seconds, and the pop-up said "It's in your secret cabinet now".
+- **Finding one again** played the egg without a pop-up.
+
+**Not tried:**
+- A backup and restore carrying marks, end to end. The merge logic is covered by the mark checks.
+- The buzzes (the web has no haptics).
+
+---
+
 ## Tech notes
 
 - **Expo SDK 58.** Check the versioned docs before using any Expo API (see `AGENTS.md`).
@@ -432,6 +583,7 @@ Also worth trying:
   - Small JSON messages; notes go across in batches.
   - The host checks every action (ready, guess, skip…) and sends the new state out.
   - **Raise `PARTY_VERSION` (`protocol.ts`) whenever party messages, actions or the view change.** Phones on different versions are refused with an "update" message; without the bump they get in and then break.
+  - **Raise `SHARE_VERSION` (`share.ts`) whenever share messages or the shape of a note change.** Since 1.6 both phones check each other's hello and hang up on a different version ("One phone needs updating"). Phones on 1.5 or older don't check, so the newer phone does it for them.
 - **Party database:**
   - A separate SQLite file (e.g. `party.db`), never tables in the jar's database.
   - Deleting the file ends the party, and it can never touch the jar.
@@ -480,16 +632,16 @@ New ideas go here, one line each. They get sorted into the plan before anything 
 
 **Brain dump for version 1.6 and later (2026-11-22).** Everything here still needs a chat about how it should work before anything is built. Nothing goes out on Expo (no `eas update`, no store build) until the user says they're happy. The user commits by hand; Claude says when to commit and on which branch.
 
-### Proposed for 1.6 (not approved yet)
+### Version 1.6
 
-A suggested order. Small, high-value fixes first, then the groundwork the fun stuff needs.
+Agreed 2026-11-22: these six are 1.6. They're all built on `feature/partial-dates` and go in as one pull request. Then the version becomes 1.6.0 and the update goes out, with [UPDATING-TO-1.6.md](UPDATING-TO-1.6.md) for people on 1.5.
 
-1. **[Partial dates](#dates-and-logging)** and a **Now** button in the date picker. The biggest pain right now.
-2. **Copy the party code** to the clipboard from the lobby (`expo-clipboard` is already installed).
-3. **[Tapping a jar no longer draws a note](#the-jar-tab),** so taps are free for Easter eggs. Plus a **Turn off shaking** setting.
-4. **[Party note picker fixes](#party-adding-notes):** an Explicit filter, and the random picks moved into a filters section.
-5. **[Show only in jars](#the-jar-tab),** the opposite of Hidden from jars.
-6. **[Secrets groundwork](#secrets-easter-eggs-badges-and-quests)** and one or two Easter eggs to try it out: "Hello?" (tap the jar 7 times) and "Who's there?" (save a knock-knock joke).
+1. ~~**[Partial dates](#dates-and-logging)** and a **Now** button in the date picker.~~ → built, see [1.6: Partial dates](#16-partial-dates).
+2. ~~**Copy the party code** to the clipboard from the lobby.~~ → built, see [1.6: Smaller changes](#16-smaller-changes).
+3. ~~**[Tapping a jar no longer draws a note](#the-jar-tab),** plus a **Turn off shaking** setting.~~ → built, see [1.6: Smaller changes](#16-smaller-changes).
+4. ~~**[Party note picker fixes](#party-adding-notes):** an Explicit filter, and the random picks moved into a filters section.~~ → built, see [1.6: Smaller changes](#16-smaller-changes).
+5. ~~**[Show only in jars](#the-jar-tab),** the opposite of Hidden from jars.~~ → built, see [1.6: Smaller changes](#16-smaller-changes).
+6. ~~**[Secrets groundwork](#secrets-easter-eggs-badges-and-quests)** and two Easter eggs: "Hello?" (tap the jar 7 times) and "Who's There?" (save a knock-knock joke).~~ → built, see [1.6: Secrets](#16-secrets).
 
 Next after that: the [note viewer](#viewing-notes), [sharing a note as a picture](#sharing-and-social), the [duplicate checker](#people-and-organising), and [Finish the Quote](#party-modes).
 
@@ -500,30 +652,13 @@ From the plan above, nothing has to come first:
 
 ### Dates and logging
 
-- **Partial dates:** a note can be dated:
-  - exact date and time (today's "with time"),
-  - date only (today's "no time"),
-  - month and year,
-  - year only,
-  - or unknown.
-
-  Today it's `saidAt` plus `hasTime`, so a year-only quote gets saved as 1 January. That breaks later features (On this day, recaps, the Historian badge).
-  - **Suggestion:** store the start of the period, plus how exact it is (`precision: 'time' | 'day' | 'month' | 'year'`), so sorting still works.
-  - **Touches:** search date filters, Stats, backups and CSV, and Share and Party messages, so raise `PARTY_VERSION` and the share version.
-- **Picking a partial date:** one switch at the top of the date picker: **Day · Month · Year**.
-  - Day shows today's calendar, with the time toggle.
-  - Month shows months plus a year.
-  - Year shows a list of years.
-  - Not decided yet; keep the dialog uncluttered.
-- **Now button** in the date picker, to jump back to the current date and time.
+- ~~**Partial dates:** a note dated by year, month, day, or day and time, without making up the missing parts. Picked with a Day · Month · Year switch, plus a Now button.~~ → built, see [1.6: Partial dates](#16-partial-dates).
+- **Tidy old 1 January notes** (optional): list notes dated 1 January with no time, so ones that really only had a year can be marked "year only" (or "month only" for the 1st of a month).
 
 ### The jar tab
 
-- **Tapping a jar no longer draws a note.** Only shaking the phone or the **Shake the jar** button does. Two ways is enough, and taps are wanted for Easter eggs.
-  - All jars share one screen (`src/app/(tabs)/index.tsx`), so one change covers every jar.
-  - The hint "Shake your phone, or tap the jar" changes too, and so does "Tap it" on the web.
-- **Setting: turn off shaking.** The phone shaking does nothing; the button still works.
-- **Show only in jars:** the opposite of Settings → Hidden from jars. Pick people, and only their notes come out.
+- ~~**Tapping a jar no longer draws a note,** and a setting to turn off shaking.~~ → built, see [1.6: Smaller changes](#16-smaller-changes).
+- ~~**Show only in jars:** the opposite of Hidden from jars.~~ → built, see [1.6: Smaller changes](#16-smaller-changes).
 - **Surprise filters:** an optional "What are you in the mood for?" with Something old, Something recent and Favourites. Shaking stays fully random.
   - Now and then a little helper (a small robot, say) pops up: "Fancy a surprise?"
 - **Shelf view:** jars sit on a shelf. Tap one to zoom in, then shake it or go back. It could be an option next to today's swipe view, and it's needed for [The Last Jar](#a-quest-the-last-jar).
@@ -551,9 +686,7 @@ From the plan above, nothing has to come first:
 
 ### Party: adding notes
 
-- **Explicit notes are hard to add.** With the host allowing explicit notes, the picker has no Explicit filter. Explicit notes only appear in it while your jar is unlocked (it shows what you can see right now).
-  - **Add:** an Explicit chip, and an "Unlock to add explicit notes" hint when you're locked.
-- **Random 10 / 25 / 50** are handy but cluttered. Move them into the filters section.
+- ~~**Explicit notes are hard to add,** and **Random 10 / 25 / 50** clutter the picker.~~ → built: a Filters panel with Explicit only, and an Unlock hint. See [1.6: Smaller changes](#16-smaller-changes).
 - **Save from the party to your jar:** after Finish the Quote or Fact or Fiction, keep a great moment as a note or put it in a collection.
 
 ### Party modes

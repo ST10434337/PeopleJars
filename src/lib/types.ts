@@ -43,10 +43,12 @@ export interface Entry {
   /** Joke: id of the line where the punchline starts (it and the lines after it are hidden). null = no punchline. */
   punchlineId: string | null;
   related: RelatedRef[];
-  /** Local epoch ms of when it was said. null = date unknown. */
-  saidAt: number | null;
-  /** false when only the day is known, not the time. */
-  hasTime: boolean;
+  /**
+   * When it was said, keeping only what is known: '2024', '2024-03', '2024-03-14'
+   * or '2024-03-14T13:50' (see `said.ts`). null = date unknown. Before 1.6 this was
+   * `saidAt` (epoch ms) plus `hasTime`; `normalizeEntry` still reads that.
+   */
+  said: string | null;
   explicit: boolean;
   starred: boolean;
   createdAt: number;
@@ -83,8 +85,8 @@ export interface EntryDraft {
   /** Related people ids. */
   related: string[];
   dateMode: DateMode;
-  date: number;
-  hasTime: boolean;
+  /** The picked date, at whatever precision. Only used when dateMode is 'date'. */
+  said: string;
   explicit: boolean;
   starred: boolean;
 }
@@ -111,6 +113,10 @@ export interface Settings {
   dayFirst: boolean;
   /** People whose notes never come out of any jar. */
   jarHidden: string[];
+  /** When not empty, only these people's notes come out of the jars (hidden people still stay out). */
+  jarOnly: string[];
+  /** Shaking the phone draws a note (the Shake button always does). */
+  jarShake: boolean;
   /** Show when a drawn note was said. Off also hides the time. */
   jarShowDate: boolean;
   jarShowTime: boolean;
@@ -127,6 +133,11 @@ export interface Settings {
   lids: Record<GlassJarKind, LidStyle>;
   /** Reached 300 notes: jar sizes and potion shapes can be changed. Never goes back. */
   jarSizesUnlocked: boolean;
+  /**
+   * Secrets found, as scrambled marks (see secrets.ts), so neither settings nor
+   * backups name them. Read them with readMarks().
+   */
+  marks: string[];
   /** The 300-notes message has been seen. */
   jarSizesSeen: boolean;
   /** How much bigger than normal each jar is (1 = default). */
@@ -142,6 +153,8 @@ export const DEFAULT_SETTINGS: Settings = {
   passcodeSalt: null,
   dayFirst: true,
   jarHidden: [],
+  jarOnly: [],
+  jarShake: true,
   jarShowDate: true,
   jarShowTime: true,
   jarShowJokes: true,
@@ -154,5 +167,6 @@ export const DEFAULT_SETTINGS: Settings = {
   lids: { normal: 'plain', jokes: 'screw', facts: 'screw' },
   jarSizesUnlocked: false,
   jarSizesSeen: false,
+  marks: [],
   jarScale: { normal: 1, jokes: 1, facts: 1, explicit: 1 },
 };

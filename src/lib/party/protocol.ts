@@ -23,8 +23,9 @@ export const PARTY_TAG = 'party:';
  * A host only lets in phones on the same version, so mismatched apps get a clear
  * "update" message instead of breaking mid-game.
  * 1: first version. 2: heartbeat pings, and guesses that lock after a countdown.
+ * 3: notes' dates keep only what is known (`said` instead of `saidAt` + `hasTime`), 1.6.
  */
-export const PARTY_VERSION = 2;
+export const PARTY_VERSION = 3;
 
 /** Pings go out this often; a phone not heard from for HEARTBEAT_TIMEOUT_MS counts as gone. */
 export const HEARTBEAT_MS = 4_000;

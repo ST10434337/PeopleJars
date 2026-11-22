@@ -28,12 +28,15 @@ export function useShareLink({
   myPhoneId,
   onMessage,
   onLost,
+  onWrongVersion,
 }: {
   myName: string;
   myPhoneId: string;
   onMessage: (m: ShareMsg) => void;
   /** The other phone went away (or hung up) while connected. */
   onLost: () => void;
+  /** The other phone runs a different share version, so this one hung up. `why` says which phone to update. */
+  onWrongVersion: (why: string) => void;
 }) {
   const transport = getTransport();
   const [peers, setPeers] = useState<Peer[]>([]);
@@ -44,10 +47,10 @@ export function useShareLink({
   const connectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const nonceRef = useRef('');
   const me = useRef({ myName, myPhoneId });
-  const handlers = useRef({ onMessage, onLost });
+  const handlers = useRef({ onMessage, onLost, onWrongVersion });
   useEffect(() => {
     me.current = { myName, myPhoneId };
-    handlers.current = { onMessage, onLost };
+    handlers.current = { onMessage, onLost, onWrongVersion };
   });
 
   const update = (next: Link | null) => {
@@ -90,6 +93,18 @@ export function useShareLink({
         const m = decodeMsg(text);
         if (!m) return;
         if (m.t === 'hello') {
+          if (m.v !== SHARE_VERSION) {
+            // A different version may not read the notes the same way, so stop before any are sent.
+            // Phones from before version 2 don't check, so the newer phone always does it.
+            const why =
+              typeof m.v === 'number' && m.v > SHARE_VERSION
+                ? 'This phone’s People Jars is older than your friend’s. Install the latest version on this phone, then try again. Nothing was shared.'
+                : 'Your friend’s People Jars is older than this one. Install the latest version on their phone, then try again. Nothing was shared.';
+            update(null);
+            transport.disconnect().catch(() => {});
+            handlers.current.onWrongVersion(why);
+            return;
+          }
           update({
             ...current,
             friend: { phoneId: String(m.phoneId), name: String(m.name).slice(0, 80) || current.peer.name },
