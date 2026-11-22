@@ -54,21 +54,9 @@ export function formatHM(h: number, m: number): string {
   return `${h < 10 ? `0${h}` : h}:${m < 10 ? `0${m}` : m}`;
 }
 
-const pad = (n: number) => (n < 10 ? `0${n}` : `${n}`);
-
 export function formatDate(ms: number): string {
   const d = new Date(ms);
   return `${WEEKDAYS[d.getDay()]}, ${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
-}
-
-export function formatTime(ms: number): string {
-  const d = new Date(ms);
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
-export function formatWhen(saidAt: number | null, hasTime: boolean): string {
-  if (saidAt == null) return 'Date unknown';
-  return hasTime ? `${formatDate(saidAt)} · ${formatTime(saidAt)}` : formatDate(saidAt);
 }
 
 export function startOfDay(ms: number): number {
@@ -94,17 +82,6 @@ export function startOfYear(ms: number): number {
 
 export function daysInMonth(year: number, month: number): number {
   return new Date(year, month + 1, 0).getDate();
-}
-
-export function sameDay(a: number, b: number): boolean {
-  return startOfDay(a) === startOfDay(b);
-}
-
-/** Keeps the day from `dayMs` and takes hours/minutes from the arguments. */
-export function withTime(dayMs: number, hours: number, minutes: number): number {
-  const d = new Date(dayMs);
-  d.setHours(hours, minutes, 0, 0);
-  return d.getTime();
 }
 
 /**

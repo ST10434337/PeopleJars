@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import React, { useEffect, useMemo, useState } from 'react';
 import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
-import { formatWhen } from '@/lib/dates';
+import { formatSaid } from '@/lib/said';
 import { newLine, uid, useData, useLock } from '@/lib/store';
 import { colors, radius, space } from '@/lib/theme';
 import { EntryDraft, EntryType, Person, QuoteKind, QuoteLine } from '@/lib/types';
@@ -506,10 +506,10 @@ export function EntryEditor({
           <>
             <Pressable style={styles.dateRow} onPress={() => setDateOpen(true)} accessibilityRole="button">
               <Ionicons name="calendar-outline" size={20} color={colors.accent} />
-              <Text style={styles.dateText}>{formatWhen(draft.date, draft.hasTime)}</Text>
+              <Text style={styles.dateText}>{formatSaid(draft.said)}</Text>
               <Text style={styles.dateChange}>Change</Text>
             </Pressable>
-            <FutureTag ms={draft.date} hasTime={draft.hasTime} style={{ marginTop: space.sm }} />
+            <FutureTag said={draft.said} style={{ marginTop: space.sm }} />
           </>
         ) : (
           <Text style={styles.hint}>
@@ -592,11 +592,11 @@ export function EntryEditor({
       />
       <DatePickerModal
         visible={dateOpen}
-        value={draft.date}
-        hasTime={draft.hasTime}
+        value={draft.said}
+        allowPartial
         onClose={() => setDateOpen(false)}
-        onConfirm={(date, hasTime) => {
-          setDraft((d) => ({ ...d, date, hasTime, dateMode: 'date' }));
+        onConfirm={(said) => {
+          setDraft((d) => ({ ...d, said, dateMode: 'date' }));
           setDateOpen(false);
         }}
       />

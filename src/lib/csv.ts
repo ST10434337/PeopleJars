@@ -1,4 +1,5 @@
 import { punchlineIndex } from './model';
+import { compareSaid, saidDay, saidWeekday } from './said';
 import type { Entry, Person, QuoteLine } from './types';
 
 const pad = (n: number) => (n < 10 ? `0${n}` : `${n}`);
@@ -42,18 +43,20 @@ export function isoDate(ms: number): string {
  */
 export function toCsv(items: { entry: Entry; lines?: QuoteLine[] }[], peopleById: Record<string, Person>): string {
   const sorted = [...items].sort((a, b) => {
-    const x = a.entry.saidAt;
-    const y = b.entry.saidAt;
+    const x = a.entry.said;
+    const y = b.entry.said;
     if (x == null && y == null) return a.entry.createdAt - b.entry.createdAt;
     if (x == null) return 1;
     if (y == null) return -1;
-    return x - y || a.entry.createdAt - b.entry.createdAt;
+    return compareSaid(x, y) || a.entry.createdAt - b.entry.createdAt;
   });
   const name = (id: string | null) => (id ? (peopleById[id]?.name ?? 'Unknown') : 'Unknown');
 
   const rows: string[] = [CSV_HEADER.join(',')];
   for (const { entry, lines } of sorted) {
-    const when = entry.saidAt != null ? new Date(entry.saidAt) : null;
+    // Only what is known: Date is '2024', '2024-03' or '2024-03-14'; Time and Day stay blank when unknown.
+    const said = entry.said;
+    const weekday = said != null ? saidWeekday(said) : null;
     const wanted = lines ? new Set(lines.map((l) => l.id)) : null;
     const punch = punchlineIndex(entry);
     const related = entry.related.map((r) => name(r.id)).join('; ');
@@ -61,9 +64,9 @@ export function toCsv(items: { entry: Entry; lines?: QuoteLine[] }[], peopleById
       if (wanted && !wanted.has(line.id)) return;
       rows.push(
         [
-          when ? isoDate(entry.saidAt as number) : '',
-          when && entry.hasTime ? `${pad(when.getHours())}:${pad(when.getMinutes())}` : '',
-          when ? DAYS[when.getDay()] : '',
+          said != null ? (saidDay(said) ?? said) : '',
+          said != null && said.length > 10 ? said.slice(11) : '',
+          weekday != null ? DAYS[weekday] : '',
           entry.type,
           entry.type === 'quote' ? name(line.personId) : name(entry.ownerId),
           entry.type === 'joke' ? line.character || '(narration)' : '',

@@ -8,11 +8,12 @@ import { EntryCard } from '@/components/EntryCard';
 import { PersonPicker } from '@/components/PersonPicker';
 import { Avatar, Button, Card, Chip, EmptyState, MeTag, SectionTitle } from '@/components/ui';
 import { confirm, notify } from '@/lib/confirm';
-import { formatDate, WEEK_ORDER, WEEKDAYS, WEEKDAYS_LONG } from '@/lib/dates';
+import { WEEK_ORDER, WEEKDAYS, WEEKDAYS_LONG } from '@/lib/dates';
 import { involvement } from '@/lib/model';
 import { goBack } from '@/lib/nav';
 import { getTransport } from '@/lib/nearby';
 import { countByWeekday } from '@/lib/query';
+import { saidPhrase, saidWeekday } from '@/lib/said';
 import { byNewest, useActions, useData, useMe } from '@/lib/store';
 import { colors, personColors, radius, space } from '@/lib/theme';
 import { Entry } from '@/lib/types';
@@ -60,16 +61,17 @@ export default function PersonScreen() {
   );
   const weekdays = useMemo(() => countByWeekday(saidByThem), [saidByThem]);
   const topDay = weekdays.indexOf(Math.max(...weekdays));
-  const dated = saidByThem.filter((e) => e.saidAt != null);
-  const first = dated.length ? dated[dated.length - 1].saidAt : null;
-  const last = dated.length ? dated[0].saidAt : null;
+  // Newest first, so the oldest is at the end.
+  const dated = saidByThem.filter((e) => e.said != null);
+  const first = dated.length ? dated[dated.length - 1].said : null;
+  const last = dated.length ? dated[0].said : null;
 
   const shown = useMemo(() => {
     let list: Entry[];
     if (show === 'all') list = mine.map((m) => m.entry);
     else if (show === 'related') list = mine.filter((m) => m.how === 'related').map((m) => m.entry);
     else list = mine.filter((m) => m.how === 'direct' && m.entry.type === show).map((m) => m.entry);
-    if (day != null) list = list.filter((e) => e.saidAt != null && new Date(e.saidAt).getDay() === day);
+    if (day != null) list = list.filter((e) => e.said != null && saidWeekday(e.said) === day);
     return list;
   }, [mine, show, day]);
 
@@ -171,8 +173,8 @@ export default function PersonScreen() {
             Mostly on {WEEKDAYS_LONG[topDay]}s.{' '}
             {first != null && last != null
               ? first === last
-                ? `Quoted on ${formatDate(first)}.`
-                : `First quoted ${formatDate(first)}, most recently ${formatDate(last)}.`
+                ? `Quoted ${saidPhrase(first)}.`
+                : `First quoted ${saidPhrase(first)}, most recently ${saidPhrase(last)}.`
               : ''}
           </Text>
           <Text style={styles.tapHint}>Tap a day to see only what was said then.</Text>

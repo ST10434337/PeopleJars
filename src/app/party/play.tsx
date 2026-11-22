@@ -8,7 +8,7 @@ import { GuessList, Leaderboard, PartyBanner, PlayerDots, QuestionCard } from '@
 import { WordPicker } from '@/components/party/WordPicker';
 import { Avatar, Button, Card, EmptyState, Segmented } from '@/components/ui';
 import { confirm } from '@/lib/confirm';
-import { formatWhen } from '@/lib/dates';
+import { formatSaid } from '@/lib/said';
 import { endParty, PartySession, useParty, usePartyView } from '@/lib/party/session';
 import type { GuessOption, PartyView } from '@/lib/party/types';
 import { answerOf, maskQuestion } from '@/lib/party/words';
@@ -404,7 +404,7 @@ function RevealCard({ view }: { view: PartyView }) {
         <NoteBody note={r.note} resolve={resolve} revealed />
       </View>
       <Text style={styles.sub}>
-        {r.note.saidAt ? `${formatWhen(r.note.saidAt, r.note.hasTime)} · ` : ''}Added by {r.contributorName}
+        {r.note.said ? `${formatSaid(r.note.said)} · ` : ''}Added by {r.contributorName}
       </Text>
     </Card>
   );

@@ -43,10 +43,12 @@ export interface Entry {
   /** Joke: id of the line where the punchline starts (it and the lines after it are hidden). null = no punchline. */
   punchlineId: string | null;
   related: RelatedRef[];
-  /** Local epoch ms of when it was said. null = date unknown. */
-  saidAt: number | null;
-  /** false when only the day is known, not the time. */
-  hasTime: boolean;
+  /**
+   * When it was said, keeping only what is known: '2024', '2024-03', '2024-03-14'
+   * or '2024-03-14T13:50' (see `said.ts`). null = date unknown. Before 1.6 this was
+   * `saidAt` (epoch ms) plus `hasTime`; `normalizeEntry` still reads that.
+   */
+  said: string | null;
   explicit: boolean;
   starred: boolean;
   createdAt: number;
@@ -83,8 +85,8 @@ export interface EntryDraft {
   /** Related people ids. */
   related: string[];
   dateMode: DateMode;
-  date: number;
-  hasTime: boolean;
+  /** The picked date, at whatever precision. Only used when dateMode is 'date'. */
+  said: string;
   explicit: boolean;
   starred: boolean;
 }

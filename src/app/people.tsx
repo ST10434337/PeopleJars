@@ -5,8 +5,8 @@ import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-na
 
 import { Avatar, Button, EmptyState, MeTag } from '@/components/ui';
 import { notify } from '@/lib/confirm';
-import { formatDate } from '@/lib/dates';
 import { pinMe } from '@/lib/me';
+import { compareSaid, formatSaid } from '@/lib/said';
 import { useActions, useData, useMe } from '@/lib/store';
 import { colors, radius, space } from '@/lib/theme';
 
@@ -20,7 +20,7 @@ export default function PeopleScreen() {
   const [sort, setSort] = useState<Sort>('most');
 
   const stats = useMemo(() => {
-    const map: Record<string, { count: number; last: number | null }> = {};
+    const map: Record<string, { count: number; last: string | null }> = {};
     for (const e of entries) {
       // A quote line, a joke they told or a fact about them each count once.
       const ids = e.type === 'quote' ? e.lines.map((l) => l.personId) : [e.ownerId];
@@ -28,7 +28,7 @@ export default function PeopleScreen() {
         if (!id) continue;
         const s = (map[id] ??= { count: 0, last: null });
         s.count++;
-        if (e.saidAt != null && (s.last == null || e.saidAt > s.last)) s.last = e.saidAt;
+        if (e.said != null && (s.last == null || compareSaid(e.said, s.last) > 0)) s.last = e.said;
       }
     }
     return map;
@@ -39,7 +39,7 @@ export default function PeopleScreen() {
     const rows = people.filter((p) => !q || p.name.toLowerCase().includes(q));
     rows.sort((a, b) => {
       if (sort === 'name') return a.name.localeCompare(b.name);
-      if (sort === 'recent') return (stats[b.id]?.last ?? 0) - (stats[a.id]?.last ?? 0) || a.name.localeCompare(b.name);
+      if (sort === 'recent') return compareSaid(stats[b.id]?.last ?? '', stats[a.id]?.last ?? '') || a.name.localeCompare(b.name);
       return (stats[b.id]?.count ?? 0) - (stats[a.id]?.count ?? 0) || a.name.localeCompare(b.name);
     });
     return pinMe(rows, meId);
@@ -126,7 +126,7 @@ export default function PeopleScreen() {
                   {tagMe ? <MeTag /> : null}
                 </View>
                 <Text style={styles.meta} numberOfLines={1}>
-                  {s?.last != null ? `Last noted ${formatDate(s.last)}` : s?.count ? 'Nothing dated yet' : 'Nothing in the jar yet'}
+                  {s?.last != null ? `Last noted ${formatSaid(s.last, false)}` : s?.count ? 'Nothing dated yet' : 'Nothing in the jar yet'}
                 </Text>
               </View>
               <Text style={styles.count}>{s?.count ?? 0}</Text>

@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import React, { useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { formatWhen } from '@/lib/dates';
+import { formatSaid } from '@/lib/said';
 import { useListName, useNoteResolve } from '@/lib/me';
 import { EMPTY_FILTERS, randomSample, search } from '@/lib/query';
 import { useData } from '@/lib/store';
@@ -142,7 +142,7 @@ export function NotePicker({
               <View style={{ flex: 1, gap: 4 }}>
                 <NoteBody note={item} resolve={resolve} revealed={false} />
                 <Text style={styles.when}>
-                  {formatWhen(item.saidAt, item.hasTime)}
+                  {formatSaid(item.said)}
                   {item.explicit ? '  ·  [E]' : ''}
                 </Text>
               </View>

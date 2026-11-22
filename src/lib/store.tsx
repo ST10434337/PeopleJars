@@ -2,7 +2,7 @@ import * as Crypto from 'expo-crypto';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
-import { startOfDay } from './dates';
+import { compareSaid, saidFromMs } from './said';
 import { loadAll, saveEntries, savePeople, saveSettings } from './db';
 import { UNLOCK_AT } from './jars';
 import { isLockable, mapPeople, normalizeEntry } from './model';
@@ -72,8 +72,7 @@ export function newDraft(type: EntryType = 'quote'): EntryDraft {
     wording: 'direct',
     related: [],
     dateMode: 'now',
-    date: Date.now(),
-    hasTime: false,
+    said: saidFromMs(Date.now(), false),
     explicit: false,
     starred: false,
   };
@@ -94,9 +93,8 @@ export function entryToDraft(e: Entry): EntryDraft {
     punchline,
     wording: e.type === 'joke' ? (e.lines[0]?.kind ?? 'direct') : 'direct',
     related: e.related.map((r) => r.id),
-    dateMode: e.saidAt == null ? 'none' : 'date',
-    date: e.saidAt ?? Date.now(),
-    hasTime: e.hasTime,
+    dateMode: e.said == null ? 'none' : 'date',
+    said: e.said ?? saidFromMs(Date.now(), false),
     explicit: e.explicit,
     starred: e.starred,
   };
@@ -111,15 +109,7 @@ function cleanLine(l: QuoteLine): QuoteLine {
 
 /** The parts of an Entry that come from the form. */
 export function draftFields(d: EntryDraft, now: number) {
-  let saidAt: number | null = null;
-  let hasTime = false;
-  if (d.dateMode === 'now') {
-    saidAt = now;
-    hasTime = true;
-  } else if (d.dateMode === 'date') {
-    saidAt = d.hasTime ? d.date : startOfDay(d.date);
-    hasTime = d.hasTime;
-  }
+  const said = d.dateMode === 'now' ? saidFromMs(now, true) : d.dateMode === 'date' ? d.said : null;
 
   const filled = d.lines.filter((l) => l.text.trim().length > 0);
   let lines: QuoteLine[];
@@ -146,7 +136,7 @@ export function draftFields(d: EntryDraft, now: number) {
   }
 
   const related = [...new Set(d.related)].map((id) => ({ kind: 'person' as const, id }));
-  return { type: d.type, ownerId, lines, context, punchlineId, related, saidAt, hasTime, explicit: d.explicit, starred: d.starred };
+  return { type: d.type, ownerId, lines, context, punchlineId, related, said, explicit: d.explicit, starred: d.starred };
 }
 
 export function draftToEntry(d: EntryDraft, source: Entry['source'] = 'manual'): Entry {
@@ -158,12 +148,15 @@ async function hashPin(pin: string, salt: string): Promise<string> {
   return Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, `${salt}:${pin}`);
 }
 
-/** Newest first; notes with no date go last, newest-added first. */
+/**
+ * Newest first; notes with no date go last, newest-added first. A note with only
+ * a year or a month comes after the exact dates inside it ('2024' after 5 Jan 2024).
+ */
 export function byNewest(a: Entry, b: Entry): number {
-  if (a.saidAt == null && b.saidAt == null) return b.createdAt - a.createdAt;
-  if (a.saidAt == null) return 1;
-  if (b.saidAt == null) return -1;
-  return b.saidAt - a.saidAt || b.createdAt - a.createdAt;
+  if (a.said == null && b.said == null) return b.createdAt - a.createdAt;
+  if (a.said == null) return 1;
+  if (b.said == null) return -1;
+  return compareSaid(b.said, a.said) || b.createdAt - a.createdAt;
 }
 
 // ---------------------------------------------------------------------------

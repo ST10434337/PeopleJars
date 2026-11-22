@@ -19,7 +19,6 @@ const FRIEND_PHONE_ID = 'pretend-phone-josh';
 const FRIEND_NAME = 'Josh';
 
 function samplePackage(): SharePackage {
-  const at = (y: number, m: number, d: number, h: number, min: number) => new Date(y, m - 1, d, h, min).getTime();
   const base = { punchlineId: null, related: [], starred: false, createdAt: Date.now(), source: 'shared' as const };
   return {
     people: [
@@ -35,8 +34,7 @@ function samplePackage(): SharePackage {
         ownerId: null,
         lines: [{ id: 'l1', personId: 'p-josh', text: 'I only came for the snacks', kind: 'direct' }],
         context: 'At the braai',
-        saidAt: at(2026, 10, 3, 19, 40),
-        hasTime: true,
+        said: '2026-10-03T19:40',
         explicit: false,
       },
       {
@@ -49,8 +47,7 @@ function samplePackage(): SharePackage {
           { id: 'l2', personId: 'p-josh', text: 'Not me. Probably.', kind: 'direct' },
         ],
         context: 'Pizza night',
-        saidAt: at(2026, 11, 7, 20, 15),
-        hasTime: true,
+        said: '2026-11-07T20:15',
         explicit: false,
       },
       {
@@ -64,8 +61,8 @@ function samplePackage(): SharePackage {
         ],
         context: '',
         punchlineId: 'l2',
-        saidAt: null,
-        hasTime: false,
+        // Only the year is known, so receiving partial dates gets tried too.
+        said: '2025',
         explicit: false,
       },
       {
@@ -75,8 +72,7 @@ function samplePackage(): SharePackage {
         ownerId: 'p-peter',
         lines: [{ id: 'l1', personId: null, text: 'Has never once lost at Monopoly. Nobody knows how.', kind: 'direct' }],
         context: '',
-        saidAt: null,
-        hasTime: false,
+        said: null,
         explicit: false,
       },
       {
@@ -87,8 +83,7 @@ function samplePackage(): SharePackage {
         lines: [{ id: 'l1', personId: 'p-peter', text: "That's what she said.", kind: 'direct' }],
         context: 'Family lunch',
         related: [{ kind: 'person', id: 'p-josh' }],
-        saidAt: at(2026, 8, 16, 13, 5),
-        hasTime: true,
+        said: '2026-08-16T13:05',
         explicit: true,
       },
     ],

@@ -15,7 +15,7 @@ import { uid, useActions, useData, useMe, useSettings } from '@/lib/store';
 import { colors, radius, space } from '@/lib/theme';
 import { useShareLink } from '@/lib/useShareLink';
 
-type Phase = 'pick' | 'find' | 'connect' | 'sending' | 'waiting' | 'done' | 'lost' | 'problem';
+type Phase = 'pick' | 'find' | 'connect' | 'sending' | 'waiting' | 'done' | 'lost' | 'update' | 'problem';
 type Result = { added: number; skipped: number } | 'declined';
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -79,6 +79,10 @@ function Send() {
             : 'The connection dropped. Nothing was added to their jar.',
       );
       setPhase('lost');
+    },
+    onWrongVersion: (why) => {
+      setLostWhy(why);
+      setPhase('update');
     },
   });
 
@@ -275,10 +279,10 @@ function Send() {
 
       {phase === 'problem' && problem ? <ShareProblem problem={problem} onRetry={startLooking} /> : null}
 
-      {phase === 'lost' ? (
+      {phase === 'lost' || phase === 'update' ? (
         <Card style={{ alignItems: 'center', gap: space.md, paddingVertical: space.xl }}>
-          <Ionicons name="cloud-offline-outline" size={40} color={colors.sub} />
-          <Text style={styles.doneTitle}>Lost the connection</Text>
+          <Ionicons name={phase === 'update' ? 'download-outline' : 'cloud-offline-outline'} size={40} color={colors.sub} />
+          <Text style={styles.doneTitle}>{phase === 'update' ? 'One phone needs updating' : 'Lost the connection'}</Text>
           <Text style={styles.hint}>{lostWhy}</Text>
           <View style={styles.row}>
             <Button label="Change the notes" variant="ghost" onPress={() => setPhase('pick')} />

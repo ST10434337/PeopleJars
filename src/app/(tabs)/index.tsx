@@ -22,7 +22,7 @@ import { NoteBody, RelatedLine } from '@/components/EntryCard';
 import { Jar } from '@/components/Jar';
 import { PasscodeModal } from '@/components/PasscodeModal';
 import { Button } from '@/components/ui';
-import { formatWhen } from '@/lib/dates';
+import { formatSaid } from '@/lib/said';
 import { JAR_TITLE, jarCapacity, jarKinds, jarPool, JarPool, POTION_COLORS, UNLOCK_AT } from '@/lib/jars';
 import { useNoteResolve } from '@/lib/me';
 import { countTypes } from '@/lib/query';
@@ -207,7 +207,7 @@ export default function JarScreen() {
 
   const when = (e: Entry) => {
     if (!settings.jarShowDate) return '';
-    return formatWhen(e.saidAt, settings.jarShowTime && e.hasTime);
+    return formatSaid(e.said, settings.jarShowTime);
   };
 
   const dotColor = (k: JarKind) =>

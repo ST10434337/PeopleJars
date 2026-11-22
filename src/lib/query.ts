@@ -1,4 +1,5 @@
 import { credits, involvement } from './model';
+import { compareSaid, saidDay, saidHour, saidMonth, saidStartMs, saidWeekday, saidWithin, saidYear } from './said';
 import type { Entry, EntryType, Person, QuoteKind, QuoteLine } from './types';
 
 export interface Filters {
@@ -60,10 +61,14 @@ export function search(entries: Entry[], peopleById: Record<string, Person>, f: 
     if (f.starredOnly && !entry.starred) continue;
     if (f.explicitOnly && !entry.explicit) continue;
     if (days.size || f.from != null || f.to != null) {
-      if (entry.saidAt == null) continue;
-      if (days.size && !days.has(new Date(entry.saidAt).getDay())) continue;
-      if (f.from != null && entry.saidAt < f.from) continue;
-      if (f.to != null && entry.saidAt > f.to) continue;
+      if (entry.said == null) continue;
+      // Only a note whose day is known can be on a weekday.
+      if (days.size) {
+        const day = saidWeekday(entry.said);
+        if (day == null || !days.has(day)) continue;
+      }
+      // The whole of the note's period has to fit: '2024' is not "in March 2024".
+      if (!saidWithin(entry.said, f.from, f.to)) continue;
     }
     if (people.size && ![...people].some((id) => involvement(entry, id))) continue;
 
@@ -99,12 +104,12 @@ export function search(entries: Entry[], peopleById: Record<string, Person>, f: 
 
   const dir = f.sort === 'newest' ? -1 : 1;
   out.sort((a, b) => {
-    const x = a.entry.saidAt;
-    const y = b.entry.saidAt;
+    const x = a.entry.said;
+    const y = b.entry.said;
     if (x == null && y == null) return (a.entry.createdAt - b.entry.createdAt) * dir;
     if (x == null) return 1;
     if (y == null) return -1;
-    return (x - y) * dir || (a.entry.createdAt - b.entry.createdAt) * dir;
+    return compareSaid(x, y) * dir || (a.entry.createdAt - b.entry.createdAt) * dir;
   });
   return out;
 }
@@ -155,23 +160,26 @@ export function countTypes(entries: Entry[]): { quotes: number; jokes: number; f
   return { quotes, jokes, facts };
 }
 
-/** Things said in each month of `year`. */
+// Each chart only counts notes that are known at least that exactly: a note
+// from "2024" counts in 2024 but in no month, and "March 2024" on no weekday.
+
+/** Things said in each month of `year`. Notes with only a year are left out. */
 export function countByMonth(entries: Entry[], year: number): number[] {
   const out = new Array<number>(12).fill(0);
   for (const e of entries) {
-    if (e.saidAt == null) continue;
-    const d = new Date(e.saidAt);
-    if (d.getFullYear() === year) out[d.getMonth()] += credits(e).length;
+    if (e.said == null || saidYear(e.said) !== year) continue;
+    const month = saidMonth(e.said);
+    if (month != null) out[month] += credits(e).length;
   }
   return out;
 }
 
-/** Things said by Date.getDay() index (0 = Sunday). */
+/** Things said by Date.getDay() index (0 = Sunday), only for notes whose day is known. */
 export function countByWeekday(entries: Entry[]): number[] {
   const out = new Array<number>(7).fill(0);
   for (const e of entries) {
-    if (e.saidAt == null) continue;
-    out[new Date(e.saidAt).getDay()] += credits(e).length;
+    const day = e.said == null ? null : saidWeekday(e.said);
+    if (day != null) out[day] += credits(e).length;
   }
   return out;
 }
@@ -180,35 +188,40 @@ export function countByWeekday(entries: Entry[]): number[] {
 export function countByHour(entries: Entry[]): number[] {
   const out = new Array<number>(24).fill(0);
   for (const e of entries) {
-    if (e.saidAt == null || !e.hasTime) continue;
-    out[new Date(e.saidAt).getHours()] += credits(e).length;
+    const hour = e.said == null ? null : saidHour(e.said);
+    if (hour != null) out[hour] += credits(e).length;
   }
   return out;
 }
 
+/** Notes that can't be counted in a chart because their date isn't that exact (dated ones only). */
+export function tooVague(entries: Entry[], needs: 'month' | 'day' | 'time'): number {
+  const length = needs === 'month' ? 7 : needs === 'day' ? 10 : 16;
+  return entries.filter((e) => e.said != null && e.said.length < length).length;
+}
+
 export function yearsOf(entries: Entry[]): number[] {
   const set = new Set<number>();
-  for (const e of entries) if (e.saidAt != null) set.add(new Date(e.saidAt).getFullYear());
+  for (const e of entries) if (e.said != null) set.add(saidYear(e.said));
   return [...set].sort((a, b) => a - b);
 }
 
+/** Notes whose whole period falls inside the range, so '2024' is in 2024 but not in March 2024. */
 export function inRange(entries: Entry[], from: number | null, to: number | null): Entry[] {
   if (from == null && to == null) return entries;
-  return entries.filter((e) => e.saidAt != null && (from == null || e.saidAt >= from) && (to == null || e.saidAt <= to));
+  return entries.filter((e) => e.said != null && saidWithin(e.said, from, to));
 }
 
-/** The calendar day with the most things said. */
+/** The calendar day with the most things said (local ms of its start). Only notes whose day is known. */
 export function busiestDay(entries: Entry[]): { day: number; count: number } | null {
-  const map = new Map<number, number>();
+  const map = new Map<string, number>();
   for (const e of entries) {
-    if (e.saidAt == null) continue;
-    const d = new Date(e.saidAt);
-    const key = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-    map.set(key, (map.get(key) ?? 0) + credits(e).length);
+    const day = e.said == null ? null : saidDay(e.said);
+    if (day != null) map.set(day, (map.get(day) ?? 0) + credits(e).length);
   }
-  let best: { day: number; count: number } | null = null;
+  let best: { day: string; count: number } | null = null;
   for (const [day, count] of map) if (count > 0 && (!best || count > best.count)) best = { day, count };
-  return best;
+  return best ? { day: saidStartMs(best.day), count: best.count } : null;
 }
 
 /** Up to `n` items picked at random (a shuffled copy, cut short). */

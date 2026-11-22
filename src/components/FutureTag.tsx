@@ -2,11 +2,11 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import React from 'react';
 import { StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
 
-import { futureLabel } from '@/lib/dates';
+import { Said, saidFutureLabel } from '@/lib/said';
 
 /** A friendly heads-up when the picked date hasn't happened yet. Never blocks saving. */
-export function FutureTag({ ms, hasTime, style }: { ms: number; hasTime: boolean; style?: StyleProp<ViewStyle> }) {
-  const when = futureLabel(ms, hasTime);
+export function FutureTag({ said, style }: { said: Said; style?: StyleProp<ViewStyle> }) {
+  const when = saidFutureLabel(said);
   if (!when) return null;
   return (
     <View style={[styles.tag, style]} accessibilityRole="alert">

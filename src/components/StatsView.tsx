@@ -8,7 +8,18 @@ import { Card, EmptyState, SectionTitle, Segmented } from '@/components/ui';
 import { formatDate, MONTHS, MONTHS_LONG, WEEK_ORDER, WEEKDAYS, WEEKDAYS_LONG } from '@/lib/dates';
 import { useListName } from '@/lib/me';
 import { credits } from '@/lib/model';
-import { busiestDay, countByHour, countByMonth, countByPerson, countByWeekday, countSaid, inRange, yearsOf } from '@/lib/query';
+import {
+  busiestDay,
+  countByHour,
+  countByMonth,
+  countByPerson,
+  countByWeekday,
+  countSaid,
+  inRange,
+  tooVague,
+  yearsOf,
+} from '@/lib/query';
+import { saidYear } from '@/lib/said';
 import { useData } from '@/lib/store';
 import { colors, radius, space } from '@/lib/theme';
 
@@ -63,7 +74,11 @@ export function StatsView() {
   const paraphrase = total - direct;
   const speakers = ranks.filter((r) => r.personId).length;
   const starred = scoped.filter((e) => e.starred).length;
-  const undated = said.filter((e) => e.saidAt == null).length;
+  const undated = said.filter((e) => e.said == null).length;
+  /** Dated this year but with no month, so not in the per-month chart. */
+  const yearOnly = useMemo(() => said.filter((e) => e.said != null && e.said.length === 4 && saidYear(e.said) === year).length, [said, year]);
+  /** Dated, but with no day, so not on a weekday. */
+  const noDay = useMemo(() => tooVague(scoped, 'day'), [scoped]);
   const timed = hours.reduce((a, b) => a + b, 0);
   const topDay = weekdays.indexOf(Math.max(...weekdays));
 
@@ -137,6 +152,11 @@ export function StatsView() {
           }}
         />
         <Text style={styles.caption}>Tap a month to see just that month below.</Text>
+        {yearOnly > 0 ? (
+          <Text style={styles.caption}>
+            Not in this chart: {yearOnly} {yearOnly === 1 ? 'note' : 'notes'} from {year} with no month.
+          </Text>
+        ) : null}
       </Card>
 
       <Card>
@@ -176,6 +196,11 @@ export function StatsView() {
         {weekdays[topDay] > 0 ? (
           <Text style={styles.caption}>
             {WEEKDAYS_LONG[topDay]}s are the most quotable ({weekdays[topDay]}).
+          </Text>
+        ) : null}
+        {noDay > 0 ? (
+          <Text style={styles.caption}>
+            Not in this chart: {noDay} {noDay === 1 ? 'note' : 'notes'} with only a month or a year.
           </Text>
         ) : null}
       </Card>

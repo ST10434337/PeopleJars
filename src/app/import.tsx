@@ -21,7 +21,7 @@ import { EntryEditor } from '@/components/EntryEditor';
 import { Button, EmptyState, SectionTitle, Segmented } from '@/components/ui';
 import { notify } from '@/lib/confirm';
 import { goBack } from '@/lib/nav';
-import { formatWhen } from '@/lib/dates';
+import { formatSaid, saidFromMs } from '@/lib/said';
 import { useNoteResolve } from '@/lib/me';
 import { parseImport } from '@/lib/parseImport';
 import { mapPeople, noteSignature } from '@/lib/model';
@@ -89,9 +89,9 @@ export default function ImportScreen() {
       });
       return id;
     };
-    const seen = new Set(allEntries.map((e) => signature(e.saidAt, e.lines.map((l) => l.text))));
+    const seen = new Set(allEntries.map((e) => signature(e.said, e.lines.map((l) => l.text))));
     const next: Item[] = parsed.map((p) => {
-      const sig = signature(p.saidAt, p.lines.map((l) => l.text));
+      const sig = signature(p.said, p.lines.map((l) => l.text));
       const duplicate = seen.has(sig);
       seen.add(sig);
       return {
@@ -102,9 +102,8 @@ export default function ImportScreen() {
           ...newDraft('quote'),
           lines: p.lines.map((l) => ({ id: uid(), personId: idFor(l.speaker), text: l.text, kind: l.kind })),
           context: p.context,
-          dateMode: p.saidAt == null ? 'none' : 'date',
-          date: p.saidAt ?? Date.now(),
-          hasTime: p.hasTime,
+          dateMode: p.said == null ? 'none' : 'date',
+          said: p.said ?? saidFromMs(Date.now(), false),
           explicit: p.explicit,
         },
       };
@@ -307,7 +306,7 @@ export default function ImportScreen() {
                 <NoteBody note={draftToEntry(item.draft, 'import')} resolve={resolve} />
                 <View style={styles.itemFooter}>
                   <Text style={styles.itemWhen}>
-                    {item.draft.dateMode === 'none' ? 'No date' : formatWhen(item.draft.date, item.draft.hasTime)}
+                    {item.draft.dateMode === 'none' ? 'No date' : formatSaid(item.draft.said)}
                   </Text>
                   {item.draft.explicit ? <Text style={[styles.tag, { color: colors.explicit }]}>[E]</Text> : null}
                   {missing ? <Text style={[styles.tag, { color: colors.explicit }]}>needs a person</Text> : null}

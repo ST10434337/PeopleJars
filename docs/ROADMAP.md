@@ -2,7 +2,7 @@
 
 The master plan for the next version, kept in one file so any chat can pick it up.
 
-**Status:** planning. Nothing here is built yet. Don't implement a section until it has been approved in chat.
+**Status:** steps 1–6 shipped in 1.5.0. Version 1.6 is in progress: [partial dates](#16-partial-dates) are built; the rest is in the [Ideas inbox](#ideas-inbox). Don't implement a section until it has been approved in chat.
 
 How to use this file:
 
@@ -406,6 +406,65 @@ Also worth trying:
 
 ---
 
+## 1.6: Partial dates
+
+**What:** a note keeps only the part of the date you know: a year, a month, a day, or a day and time. Missing parts are never filled in, so a quote from "2024" isn't on 1 January and isn't in January.
+
+**Updating from 1.5:** [UPDATING-TO-1.6.md](UPDATING-TO-1.6.md) is the guide to hand people on 1.5: backing up, installing over the top, what happens to their notes and backups, and what to do if something goes wrong. Keep its "What's new" list up to date as more 1.6 features land.
+
+**Saved as** `Entry.said`, ISO 8601 with reduced precision, in wall-clock time (`src/lib/said.ts`):
+
+| You know | Saved as | Shown as |
+| --- | --- | --- |
+| Year | `2024` | 2024 |
+| Month and year | `2024-03` | March 2024 |
+| The day | `2024-03-14` | Thu, 14 Mar 2024 |
+| Day and time | `2024-03-14T13:50` | Thu, 14 Mar 2024 · 13:50 |
+| Nothing | `null` | Date unknown |
+
+- **Sorting:** the text sorts as it is. Newest first, "2024" comes after everything dated within 2024, and "March 2024" after everything dated within March.
+- **Replaces** `saidAt` (epoch ms) and `hasTime`. `normalizeEntry` still reads those, so old backups and shared notes convert on the way in.
+- **Moving existing notes:** the first time 1.6 opens, `db.ts` rewrites every note in one transaction and records `datesAsText` in the `kv` table. If it fails, notes convert as they load and it tries again next start. Every old note becomes a day, or a day and time.
+
+**Picking:** the editor keeps **Just now · Pick a date · No date**. The picker has a **Day · Month · Year** switch.
+- Day mode: the calendar, with Include time.
+- Month mode: 12 months, with arrows to change the year.
+- Year mode: 12 years at a time.
+- **The Today button** becomes This month or This year in the other modes. In Day mode with a time switched on, it fills in the time now too.
+- **Switching modes never guesses a part:** going from Year to Month says "Pick a month." until you do.
+- **Search's From / To pickers** stay day-only.
+
+**What each place counts:**
+
+| | Year | Month | Day | Day and time |
+| --- | --- | --- | --- | --- |
+| Stats: All time and a year's totals | ✓ | ✓ | ✓ | ✓ |
+| Stats: a month's totals, the per-month chart | – | ✓ | ✓ | ✓ |
+| Stats: day of the week, busiest day; weekday filters | – | – | ✓ | ✓ |
+| Stats: time of day | – | – | – | ✓ |
+
+- **Stats captions:** under the per-month and weekday charts, a line says how many notes aren't in that chart ("Not in this chart: 1 note from 2024 with no month").
+- **Search date range:** a note only matches if its whole period fits inside the range. "2024" matches all of 2024, but not March 2024 or 1 January 2024.
+- **CSV:** Date is `2024`, `2024-03` or `2024-03-14`. Time and Day are blank unless known. Spreadsheets may show `2024-03` as "Mar-24"; the file itself is right.
+- **Other phones:** `PARTY_VERSION` is 3 and `SHARE_VERSION` is 2, so 1.5 phones can't play or share with 1.6 ones.
+
+**Tested (web preview, 2026-11-22):**
+- **The helpers:** 50 checks covering valid dates, building, display, sorting, ranges and the future tag.
+- **The CSV export.**
+- **The editor:** a year-only note and a month-only note saved through it.
+- **Old notes:** old-style notes converted on load and were rewritten on save.
+- **Explore:** sort order, and a 1 January 2024 search that left out the "2024" note.
+- **Stats:** the per-month, weekday and time charts, and their captions.
+- **Share with the pretend friend:** a year-only joke received as "2025".
+- **Version check:** a pretend version-1 friend refused with "One phone needs updating".
+
+**Not tried yet:**
+- The database move on a real phone (the web preview uses local storage, not SQLite).
+- A party with a partial-date note.
+- Sharing between two real phones on 1.6.
+
+---
+
 ## Tech notes
 
 - **Expo SDK 58.** Check the versioned docs before using any Expo API (see `AGENTS.md`).
@@ -432,6 +491,7 @@ Also worth trying:
   - Small JSON messages; notes go across in batches.
   - The host checks every action (ready, guess, skip…) and sends the new state out.
   - **Raise `PARTY_VERSION` (`protocol.ts`) whenever party messages, actions or the view change.** Phones on different versions are refused with an "update" message; without the bump they get in and then break.
+  - **Raise `SHARE_VERSION` (`share.ts`) whenever share messages or the shape of a note change.** Since 1.6 both phones check each other's hello and hang up on a different version ("One phone needs updating"). Phones on 1.5 or older don't check, so the newer phone does it for them.
 - **Party database:**
   - A separate SQLite file (e.g. `party.db`), never tables in the jar's database.
   - Deleting the file ends the party, and it can never touch the jar.
@@ -480,11 +540,11 @@ New ideas go here, one line each. They get sorted into the plan before anything 
 
 **Brain dump for version 1.6 and later (2026-11-22).** Everything here still needs a chat about how it should work before anything is built. Nothing goes out on Expo (no `eas update`, no store build) until the user says they're happy. The user commits by hand; Claude says when to commit and on which branch.
 
-### Proposed for 1.6 (not approved yet)
+### Proposed for 1.6
 
-A suggested order. Small, high-value fixes first, then the groundwork the fun stuff needs.
+A suggested order. Small, high-value fixes first, then the groundwork the fun stuff needs. Only the first is approved so far.
 
-1. **[Partial dates](#dates-and-logging)** and a **Now** button in the date picker. The biggest pain right now.
+1. ~~**[Partial dates](#dates-and-logging)** and a **Now** button in the date picker. The biggest pain right now.~~ → built, see [1.6: Partial dates](#16-partial-dates).
 2. **Copy the party code** to the clipboard from the lobby (`expo-clipboard` is already installed).
 3. **[Tapping a jar no longer draws a note](#the-jar-tab),** so taps are free for Easter eggs. Plus a **Turn off shaking** setting.
 4. **[Party note picker fixes](#party-adding-notes):** an Explicit filter, and the random picks moved into a filters section.
@@ -500,22 +560,8 @@ From the plan above, nothing has to come first:
 
 ### Dates and logging
 
-- **Partial dates:** a note can be dated:
-  - exact date and time (today's "with time"),
-  - date only (today's "no time"),
-  - month and year,
-  - year only,
-  - or unknown.
-
-  Today it's `saidAt` plus `hasTime`, so a year-only quote gets saved as 1 January. That breaks later features (On this day, recaps, the Historian badge).
-  - **Suggestion:** store the start of the period, plus how exact it is (`precision: 'time' | 'day' | 'month' | 'year'`), so sorting still works.
-  - **Touches:** search date filters, Stats, backups and CSV, and Share and Party messages, so raise `PARTY_VERSION` and the share version.
-- **Picking a partial date:** one switch at the top of the date picker: **Day · Month · Year**.
-  - Day shows today's calendar, with the time toggle.
-  - Month shows months plus a year.
-  - Year shows a list of years.
-  - Not decided yet; keep the dialog uncluttered.
-- **Now button** in the date picker, to jump back to the current date and time.
+- ~~**Partial dates:** a note dated by year, month, day, or day and time, without making up the missing parts. Picked with a Day · Month · Year switch, plus a Now button.~~ → built, see [1.6: Partial dates](#16-partial-dates).
+- **Tidy old 1 January notes** (optional): list notes dated 1 January with no time, so ones that really only had a year can be marked "year only" (or "month only" for the 1st of a month).
 
 ### The jar tab
 
