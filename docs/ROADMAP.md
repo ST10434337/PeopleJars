@@ -2,7 +2,7 @@
 
 The master plan for the next version, kept in one file so any chat can pick it up.
 
-**Status:** steps 1–6 shipped in 1.5.0. Version 1.6 ([partial dates](#16-partial-dates), the [smaller changes](#16-smaller-changes), [secrets](#16-secrets) and the [1.6.1 fix](#161-fixes)) is merged into `master`; send it with [UPDATING-TO-1.6.md](UPDATING-TO-1.6.md). [Version 1.7](#version-17) is being designed on `feature/1.7`. Don't implement a section until it has been approved in chat.
+**Status:** steps 1–6 shipped in 1.5.0. Version 1.6 ([partial dates](#16-partial-dates), the [smaller changes](#16-smaller-changes), [secrets](#16-secrets) and the [1.6.1 fix](#161-fixes)) is merged into `master`; send it with [UPDATING-TO-1.6.md](UPDATING-TO-1.6.md). [Version 1.7](#version-17) is in progress on `feature/1.7`: the [note viewer](#17-note-viewer) is built. Don't implement a section until it has been approved in chat.
 
 How to use this file:
 
@@ -573,6 +573,56 @@ On `fix/1.6.1`, started 2026-11-22.
 
 ---
 
+## 1.7: Note viewer
+
+Read a note without opening the editor, and move through notes like stories. Built 2026-11-23 on `feature/1.7`.
+
+**Opening it:** tapping a note card in Explore or on a person's page, and **Open** on the jar's pop-up. All of them used to go straight to editing; now editing is the pencil in the viewer.
+
+**The screen** (`src/app/note/[id].tsx`):
+- **The note:** full screen, on paper. Each note always gets the same colour (`paperColor` in `src/lib/reading.ts`), and explicit notes use the potion's paper. The jar's pop-up now uses the same colours.
+- **Top bar:** close, where you are, favourite star, and edit.
+- **Under the note:** previous and next arrows, with the **Reveal** button between them.
+
+**Moving through notes:**
+- **Tap** the right half for the next note and the left half for the previous one.
+- **Swipe** left for the next note and right for the previous one.
+- **Previous and next arrows** under the note do the same, for screen readers too.
+- **One move per gesture,** so a swipe never also counts as a tap.
+- **At either end,** the note gives a little bump.
+- **The hint** "Tap the left or right side…" shows until next or previous has been used once (`Settings.viewerNavUsed`).
+
+**Which notes come next** (`ViewerDeck`):
+- **From Explore or a person's page:** that list, in its order. The top bar says "3 of 48".
+- **From the jar:** next draws another random note from the same jar, and previous goes back through the ones already seen. The top bar names the jar.
+- **Locked notes** drop out until you unlock.
+- **A note that's been deleted** shows "That note isn't here" with Close.
+
+**Reveal and Settings → Reading notes** (`src/app/settings/reading.tsx`):
+- **Settings:** switches for what shows straight away: **Who said it** (`readShowWho`, on), **The date** (`jarShowDate`, on), **The time** (`jarShowTime`, on) and **The context** (`readShowContext`, off). The context includes related people.
+- **Anything off** waits for **Reveal**, whose label says what it will show ("Reveal who said it and the context"). After Reveal it becomes **Hide again**.
+- **Moving to another note** hides everything again.
+- **These apply to the jar's pop-up too.** So the pop-up now hides the context until Reveal by default; before, it always showed.
+- **Hidden names** show as "???", for guessing first. Joke characters still show.
+- **A joke's punchline** keeps its own tap-to-reveal inside the note.
+- **Date and time moved** here from Settings → Jars. The Settings list has a **Reading notes** row ("The context waits for Reveal").
+
+**Shared pieces:**
+- `NotePaper` and `RevealPartsButton` (`src/components/NotePaper.tsx`) draw a note on paper for both the jar's pop-up and the viewer.
+- `NoteBody` gained `hideNames` and `hideContext`.
+- `openNote(id, ids)` in `EntryCard.tsx` opens the viewer.
+
+**Tested in the web preview (phone size):**
+- **From Explore:** "2 of 5". Reveal showed the context, and moving on hid it again.
+- **Moving:** tap right, tap left, swipe left and swipe right all went the right way. The punchline button revealed the punchline without moving on.
+- **From the jar:** Open showed the viewer naming the jar. Next drew two random notes, and previous went back.
+- **Who said it off:** names showed "???" until "Reveal who said it and the context".
+- **Edit:** the pencil opened the editor, and back returned to the viewer.
+
+**Not tried yet:** on a real phone (swipes and haptics). In the browser, dragging the mouse over the words selects them instead of swiping; touch doesn't.
+
+---
+
 ## Tech notes
 
 - **Expo SDK 58.** Check the versioned docs before using any Expo API (see `AGENTS.md`).
@@ -663,7 +713,7 @@ Agreed 2026-11-22: these six are 1.6. They're all built on `feature/partial-date
 
 Agreed 2026-11-22, on `feature/1.7`, one pull request at the end. Each one is designed in chat before it's built.
 
-1. **[Note viewer](#viewing-notes):** read a note without opening the editor, and tap through notes like stories.
+1. ~~**[Note viewer](#viewing-notes):** read a note without opening the editor, and tap through notes like stories.~~ → built, see [1.7: Note viewer](#17-note-viewer).
 2. **[Share a note as a picture](#sharing-and-social),** from the viewer. Needs `react-native-view-shot` (check the SDK 58 docs first); `expo-sharing` is already installed.
 3. **[Duplicate checker](#people-and-organising)** in Settings.
 
@@ -689,12 +739,8 @@ Nothing goes to Expo (no `eas update`, no cloud build). Test builds are `npm run
 
 ### Viewing notes
 
-- **A note viewer.** Today the jar's **Open** and tapping a note in Explore both go straight to editing; there's no way to just read a note.
-  - **Moving through notes:** tap the right half for the next note and the left half for the previous one, like stories.
-  - **What shows:** the note, who said it and the date.
-  - **Context** stays hidden until you tap **Reveal**.
-  - **Edit** is a button inside the viewer.
-- **Viewer settings:** always show who said it, the context, and the date. Reuse the jar's Show date / Show time settings.
+- ~~**A note viewer,** with Reveal and Reading notes settings.~~ → built, see [1.7: Note viewer](#17-note-viewer).
+- **Ideas for later:** a paper-flip animation between notes, and long-press the note to copy its text.
 
 ### People and organising
 

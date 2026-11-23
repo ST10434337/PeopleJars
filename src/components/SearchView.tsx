@@ -38,6 +38,8 @@ export function SearchView() {
   const patch = (p: Partial<Filters>) => setFilters((f) => ({ ...f, ...p }));
 
   const matches = useMemo(() => search(entries, peopleById, filters), [entries, peopleById, filters]);
+  /** The results in order, so the note viewer can move through them. */
+  const deck = useMemo(() => matches.map((m) => m.entry.id), [matches]);
   const counts = useMemo(() => {
     let quotes = 0;
     let jokes = 0;
@@ -260,7 +262,7 @@ export function SearchView() {
         keyboardDismissMode="on-drag"
         ListHeaderComponent={header}
         ItemSeparatorComponent={() => <View style={{ height: space.md }} />}
-        renderItem={({ item }) => <EntryCard entry={item.entry} />}
+        renderItem={({ item }) => <EntryCard entry={item.entry} deck={deck} />}
         ListEmptyComponent={
           entries.length === 0 ? (
             <EmptyState icon="search-outline" title="Nothing to search yet" body="Log something or import some quotes, and they will show up here." />

@@ -18,15 +18,14 @@ import {
   View,
 } from 'react-native';
 
-import { NoteBody, RelatedLine } from '@/components/EntryCard';
 import { Jar } from '@/components/Jar';
+import { NotePaper, RevealPartsButton } from '@/components/NotePaper';
 import { PasscodeModal } from '@/components/PasscodeModal';
 import { Echo } from '@/components/secrets/Echo';
 import { Button } from '@/components/ui';
-import { formatSaid } from '@/lib/said';
 import { JAR_TITLE, jarCapacity, jarKinds, jarPool, JarPool, POTION_COLORS, UNLOCK_AT } from '@/lib/jars';
-import { useNoteResolve } from '@/lib/me';
 import { countTypes } from '@/lib/query';
+import { hiddenParts, paperColor, setViewerDeck } from '@/lib/reading';
 import { useActions, useData, useLock, useSettings } from '@/lib/store';
 import { colors, noteColors, space } from '@/lib/theme';
 import { Entry, JarKind } from '@/lib/types';
@@ -59,7 +58,12 @@ export default function JarScreen() {
   const { updateSettings } = useActions();
   const { width } = useWindowDimensions();
   const [picked, setPicked] = useState<Entry | null>(null);
+  /** The joke's punchline in the pop-up. */
   const [revealed, setRevealed] = useState(false);
+  /** Whatever Settings → Reading notes keeps for Reveal (the context, by default). */
+  const [shown, setShown] = useState(false);
+  /** Which jar the note in the pop-up came from, so the viewer can keep drawing from it. */
+  const pickedFrom = useRef<JarKind>('normal');
   const [paper, setPaper] = useState(noteColors[0]);
   const [unlocking, setUnlocking] = useState(false);
   /** The jar you are looking at, by name, so jars appearing or disappearing never mix up the pages. */
@@ -151,12 +155,11 @@ export default function JarScreen() {
         if (notes.length > 1 && lastId.current) pool = notes.filter((e) => e.id !== lastId.current);
         const entry = pool[Math.floor(Math.random() * pool.length)];
         lastId.current = entry.id;
-        setPaper(
-          kind === 'explicit'
-            ? POTION_COLORS[settings.potionColor].paper
-            : noteColors[Math.floor(Math.random() * noteColors.length)],
-        );
+        // Each note always comes out on the same colour paper, the same as in the note viewer.
+        setPaper(kind === 'explicit' ? POTION_COLORS[settings.potionColor].paper : paperColor(entry, { potionColor: settings.potionColor }));
         setRevealed(false);
+        setShown(false);
+        pickedFrom.current = kind;
         setPicked(entry);
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       };
@@ -244,13 +247,6 @@ export default function JarScreen() {
       return () => sub?.remove();
     }, [shakeOn]),
   );
-
-  const resolve = useNoteResolve();
-
-  const when = (e: Entry) => {
-    if (!settings.jarShowDate) return '';
-    return formatSaid(e.said, settings.jarShowTime);
-  };
 
   const dotColor = (k: JarKind) =>
     k === 'explicit' ? POTION_COLORS[settings.potionColor].liquid : k === 'jokes' ? colors.star : k === 'facts' ? '#E8A800' : colors.accent;
@@ -430,25 +426,30 @@ export default function JarScreen() {
                 },
               ]}>
               <ScrollView style={{ maxHeight: 420 }} contentContainerStyle={{ paddingBottom: 4 }}>
-                <NoteBody
-                  large
-                  onPaper
+                <NotePaper
                   note={picked}
-                  resolve={resolve}
-                  revealed={revealed}
-                  onReveal={() => {
+                  hidden={hiddenParts(picked, settings)}
+                  revealed={shown}
+                  punchRevealed={revealed}
+                  onRevealPunch={() => {
                     setRevealed(true);
                     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
                   }}
                 />
-                <View style={{ marginTop: 10 }}>
-                  <RelatedLine ids={picked.related.map((r) => r.id)} resolve={resolve} onPaper />
-                </View>
               </ScrollView>
-              <View style={styles.paperFooter}>
-                <Text style={styles.paperWhen}>{when(picked)}</Text>
-                {picked.explicit ? <Text style={styles.paperTag}>[E]</Text> : null}
-                {picked.starred ? <Ionicons name="star" size={16} color={colors.ink} /> : null}
+              {picked.explicit || picked.starred ? (
+                <View style={styles.paperFooter}>
+                  {picked.explicit ? <Text style={styles.paperTag}>[E]</Text> : null}
+                  {picked.starred ? <Ionicons name="star" size={16} color={colors.ink} /> : null}
+                </View>
+              ) : null}
+              <View style={{ marginTop: 12 }}>
+                <RevealPartsButton
+                  onPaper
+                  hidden={hiddenParts(picked, settings)}
+                  revealed={shown}
+                  onPress={() => setShown((v) => !v)}
+                />
               </View>
               <View style={styles.paperActions}>
                 <Button label="Another" icon="shuffle" small onPress={() => shake(current)} style={{ flex: 1 }} />
@@ -459,9 +460,11 @@ export default function JarScreen() {
                   small
                   style={styles.paperBtn}
                   onPress={() => {
+                    // The viewer keeps drawing from the same jar when you tap next.
                     const id = picked.id;
                     setPicked(null);
-                    router.push(`/entry/${id}`);
+                    setViewerDeck({ kind: 'jar', jar: pickedFrom.current, seen: [id] });
+                    router.push(`/note/${id}`);
                   }}
                 />
                 <Button label="Close" variant="ghost" small style={styles.paperBtn} onPress={() => setPicked(null)} />
@@ -543,13 +546,13 @@ const styles = StyleSheet.create({
   paperFooter: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'flex-end',
     gap: 8,
     marginTop: 16,
     paddingTop: 12,
     borderTopWidth: 1,
     borderTopColor: 'rgba(43,34,51,0.18)',
   },
-  paperWhen: { flex: 1, fontSize: 13, color: 'rgba(43,34,51,0.75)', fontWeight: '600' },
   paperTag: { fontSize: 12, fontWeight: '900', color: colors.explicit },
   paperActions: { flexDirection: 'row', gap: 8, marginTop: 16 },
   paperBtn: { backgroundColor: 'rgba(255,255,255,0.55)', borderColor: 'rgba(43,34,51,0.18)' },

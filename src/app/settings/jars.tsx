@@ -98,8 +98,8 @@ export default function JarSettings() {
             ))}
           </View>
         </View>
-        {glassJars.map((k) => (
-          <View key={k} style={[styles.lidRow, ui.rowBorder]}>
+        {glassJars.map((k, i) => (
+          <View key={k} style={[styles.lidRow, i < glassJars.length - 1 && ui.rowBorder]}>
             <Text style={ui.inlineLabel}>{k === 'normal' ? 'Jar lid' : `${JAR_TITLE[k]} lid`}</Text>
             <Segmented<LidStyle>
               style={{ width: 230 }}
@@ -113,22 +113,6 @@ export default function JarSettings() {
             />
           </View>
         ))}
-        <SwitchRow
-          icon="calendar-outline"
-          label="Show the date"
-          hint="On notes drawn from the jar"
-          value={settings.jarShowDate}
-          onChange={(v) => updateSettings({ jarShowDate: v })}
-        />
-        <SwitchRow
-          icon="time-outline"
-          label="Show the time"
-          hint={settings.jarShowDate ? undefined : 'Hidden along with the date'}
-          value={settings.jarShowDate && settings.jarShowTime}
-          disabled={!settings.jarShowDate}
-          onChange={(v) => updateSettings({ jarShowTime: v })}
-          last
-        />
       </Card>
 
       {settings.jarSizesUnlocked ? (

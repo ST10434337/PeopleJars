@@ -74,6 +74,8 @@ export default function PersonScreen() {
     if (day != null) list = list.filter((e) => e.said != null && saidWeekday(e.said) === day);
     return list;
   }, [mine, show, day]);
+  /** This person's notes in order, so the note viewer can move through them. */
+  const deck = useMemo(() => shown.map((e) => e.id), [shown]);
 
   if (!person) {
     return <EmptyState icon="person-outline" title="That person is not here" body="They may have been deleted or merged." />;
@@ -244,7 +246,7 @@ export default function PersonScreen() {
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={header}
         ItemSeparatorComponent={() => <View style={{ height: space.md }} />}
-        renderItem={({ item }) => <EntryCard entry={item} />}
+        renderItem={({ item }) => <EntryCard entry={item} deck={deck} />}
         ListEmptyComponent={
           <EmptyState
             icon="chatbubble-ellipses-outline"

@@ -42,6 +42,8 @@ function Screens() {
         <Stack.Screen name="settings/hidden" options={{ title: 'Who’s in the jars' }} />
         <Stack.Screen name="settings/backup" options={{ title: 'Export and backup' }} />
         <Stack.Screen name="secrets" options={{ title: 'Secret cabinet' }} />
+        <Stack.Screen name="settings/reading" options={{ title: 'Reading notes' }} />
+        <Stack.Screen name="note/[id]" options={{ headerShown: false }} />
       </Stack>
     ),
     [],

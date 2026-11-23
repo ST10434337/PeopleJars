@@ -7,6 +7,7 @@ import { Card } from '@/components/ui';
 import { confirm } from '@/lib/confirm';
 import { storageKind } from '@/lib/db';
 import { countTypes } from '@/lib/query';
+import { listJoin } from '@/lib/reading';
 import { useActions, useData, useLock, useMe, useSettings } from '@/lib/store';
 
 /** The settings menu: one row per area, each opening its own page. */
@@ -23,6 +24,12 @@ export default function SettingsHome() {
   const extraJars = [settings.jokesJar && 'jokes', settings.factsJar && 'facts'].filter(Boolean).join(' and ');
   const hidden = settings.jarHidden.length;
   const only = settings.jarOnly.length;
+  const waiting = [!settings.readShowWho && 'who', !settings.jarShowDate && 'the date', !settings.readShowContext && 'the context'].filter(
+    (x): x is string => !!x,
+  );
+  const readingHint = waiting.length
+    ? `${listJoin(waiting).replace(/^./, (c) => c.toUpperCase())} ${waiting.length === 1 ? 'waits' : 'wait'} for Reveal`
+    : 'Everything shows straight away';
   const whoHint = [
     only ? `Only ${only === 1 ? '1 person' : `${only} people`}` : 'Everyone',
     hidden ? (hidden === 1 ? '1 hidden' : `${hidden} hidden`) : '',
@@ -72,6 +79,12 @@ export default function SettingsHome() {
           label="Who’s in the jars"
           hint={whoHint}
           onPress={() => router.push('/settings/hidden')}
+        />
+        <Row
+          icon="reader-outline"
+          label="Reading notes"
+          hint={readingHint}
+          onPress={() => router.push('/settings/reading')}
           last
         />
       </Card>
