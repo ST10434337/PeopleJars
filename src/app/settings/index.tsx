@@ -96,6 +96,12 @@ export default function SettingsHome() {
           hint="CSV for spreadsheets, backup file to restore"
           onPress={() => router.push('/settings/backup')}
         />
+        <Row
+          icon="copy-outline"
+          label="Find duplicates"
+          hint="Notes that look the same, to tidy up"
+          onPress={() => router.push('/settings/duplicates')}
+        />
         <Row icon="logo-whatsapp" label="Import" hint="From WhatsApp or a notepad" onPress={() => router.push('/import')} last />
       </Card>
 

@@ -129,6 +129,8 @@ export interface Settings {
   readShowContext: boolean;
   /** The viewer's "tap the sides" hint stops once next or previous has been used. */
   viewerNavUsed: boolean;
+  /** Find duplicates: groups marked "Not duplicates" (their note ids, sorted, joined with |). */
+  dupIgnored: string[];
   /** Jokes / facts can come out of the normal jar and the explicit jar. */
   jarShowJokes: boolean;
   jarShowFacts: boolean;
@@ -169,6 +171,7 @@ export const DEFAULT_SETTINGS: Settings = {
   readShowWho: true,
   readShowContext: false,
   viewerNavUsed: false,
+  dupIgnored: [],
   jarShowJokes: true,
   jarShowFacts: false,
   jokesJar: false,

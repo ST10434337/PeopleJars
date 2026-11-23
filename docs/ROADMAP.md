@@ -2,7 +2,7 @@
 
 The master plan for the next version, kept in one file so any chat can pick it up.
 
-**Status:** steps 1–6 shipped in 1.5.0. Version 1.6 ([partial dates](#16-partial-dates), the [smaller changes](#16-smaller-changes), [secrets](#16-secrets) and the [1.6.1 fix](#161-fixes)) is merged into `master`; send it with [UPDATING-TO-1.6.md](UPDATING-TO-1.6.md). [Version 1.7](#version-17) is in progress on `feature/1.7`: the [note viewer](#17-note-viewer) and [sharing a note as a picture](#17-share-a-note-as-a-picture) are built. Don't implement a section until it has been approved in chat.
+**Status:** steps 1–6 shipped in 1.5.0. Version 1.6 ([partial dates](#16-partial-dates), the [smaller changes](#16-smaller-changes), [secrets](#16-secrets) and the [1.6.1 fix](#161-fixes)) is merged into `master`; send it with [UPDATING-TO-1.6.md](UPDATING-TO-1.6.md). [Version 1.7](#version-17) is built on `feature/1.7`: the [note viewer](#17-note-viewer), [sharing a note as a picture](#17-share-a-note-as-a-picture) and [Find duplicates](#17-find-duplicates). Next: test on the phone, then 1.7.0, the pull request, and the update. Don't implement a section until it has been approved in chat.
 
 How to use this file:
 
@@ -678,6 +678,44 @@ Turn a note into a picture for a WhatsApp status or a chat. Built 2026-11-23 on 
 
 ---
 
+## 1.7: Find duplicates
+
+Settings → **Find duplicates** (`src/app/settings/duplicates.tsx`): notes that look the same, grouped, to tidy up. Built 2026-11-23 on `feature/1.7`.
+
+**What counts as the same** (`src/lib/duplicates.ts`):
+- **Same words** (the default): the same type, and the same words once capitals, punctuation and spacing are ignored, whatever the dates. A shared copy can have a different date.
+- **Nearly the same** (a tap away): also catches typos and small changes.
+  - **The rule:** about one change in every 8 letters.
+  - **How:** it only compares notes that share a longer word, so it stays quick. 3,000 notes take about 0.2 s on a PC. It shows "Checking…" while it works.
+- **Same words, different people,** like two people both saying "That's what she said": the group still shows, with a warning, and nothing in it is ticked.
+
+**Each group:**
+- **What's listed:** the notes stacked together, each with its date, where it came from (shared or imported), a star, context and related people, so the copies can be told apart.
+- **Ticks:** every copy but one is ticked to delete, and the one left is marked **Keep**. That's the one with the most detail: a star, context, related people, line notes, the most exact date, then the oldest.
+- **The ticks can be changed.** Ticking every copy deletes them all, and the confirmation says so.
+- **Not duplicates** hides a group from later checks (`Settings.dupIgnored`, the group's note ids). A link shows them again.
+- **Locked explicit notes** aren't checked while you're locked; it says so and offers **Unlock**.
+
+**Deleting** (`removeDuplicates` in the store):
+- **Confirming:** "Delete 3 notes? They can't be brought back…", then "3 notes deleted".
+- **Nothing is lost:** the kept note picks up anything only the deleted copies had. That's a star, the context, related people, line notes, and a more exact date that fits its own ("2026" becomes "3 Oct 2026 · 19:40"), or any date if it had none.
+
+**Tested:**
+- **The finding,** on sample notes:
+  - "Same words" grouped three copies of a quote, and flagged two people saying the same line.
+  - Short exact copies ("Ok", "ok.") were grouped.
+  - A joke and a quote with the same words weren't.
+  - "Nearly the same" also caught a typo.
+- **The screen, in the web preview (phone size):**
+  - The ticks and Keep pick were right.
+  - Deleting 2 kept the starred copy, and it picked up the exact date, the context and the related person.
+  - "Nearly the same" found the typo.
+  - "Not duplicates" hid a group, and the link brought it back.
+
+**Not tried yet:** on a real phone, and how long "Nearly the same" takes on a very big jar there.
+
+---
+
 ## Tech notes
 
 - **Expo SDK 58.** Check the versioned docs before using any Expo API (see `AGENTS.md`).
@@ -770,7 +808,7 @@ Agreed 2026-11-22, on `feature/1.7`, one pull request at the end. Each one is de
 
 1. ~~**[Note viewer](#viewing-notes):** read a note without opening the editor, and tap through notes like stories.~~ → built, see [1.7: Note viewer](#17-note-viewer).
 2. ~~**[Share a note as a picture](#sharing-and-social),** from the viewer.~~ → built, see [1.7: Share a note as a picture](#17-share-a-note-as-a-picture).
-3. **[Duplicate checker](#people-and-organising)** in Settings.
+3. ~~**[Duplicate checker](#people-and-organising)** in Settings.~~ → built, see [1.7: Find duplicates](#17-find-duplicates).
 
 **Not in 1.7:**
 - **[Finish the Quote](#party-modes)** is for 1.8. Party changes raise `PARTY_VERSION`, so every phone has to update before they can play together. Keeping them in their own release means 1.7 can go out without that.
@@ -804,8 +842,7 @@ Nothing goes to Expo (no `eas update`, no cloud build). Test builds are `npm run
 - **Groups of people:** church, family, varsity friends. A person can be in several groups.
   - Filter by group in the jars, Explore, the Party picker and Share. Send a group's notes to a friend.
 - **Collections of notes:** playlists of moments, like "Christmas 2025", "Road trip" or "Best of university". A note can be in several.
-- **Duplicate checker** (Settings): lists the likely duplicates stacked together. Tick the ones to delete, or Cancel. Ends with "2 deleted".
-  - Duplicates are still allowed when sharing, because two people can say the same thing.
+- ~~**Duplicate checker** (Settings).~~ → built, see [1.7: Find duplicates](#17-find-duplicates). Duplicates are still allowed when sharing, because two people can say the same thing.
 - **Better filters everywhere:** Explore's search is good but needs more. A proper filters section with person, group, type, explicit, favourites, date and "everyone except…".
 
 ### Party: adding notes
