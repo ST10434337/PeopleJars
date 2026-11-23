@@ -1,13 +1,38 @@
-# Updating People Jars from 1.5 to 1.6
+# Updating People Jars to 1.7
 
 **In short:** make a backup, then install the new app over the one you already have. All your notes stay. **Don't uninstall the old app first.**
 
+**Which version do you have now?** On your phone, open **Settings** → **Apps** → **People Jars**. The version is near the bottom.
+
+- **On 1.6:** just install. Nothing about your notes changes.
+- **On 1.5:** you get 1.6's changes too (see [Coming from 1.5](#coming-from-15-also-new-from-16)), including a one-time update to how dates are stored. Follow every step below.
+
 ---
 
-## What's new in 1.6
+## What's new in 1.7
+
+- **Read a note without editing it.** Tapping a note (in Explore, on a person's page, or **Open** on a note from the jar) now opens it to read.
+  - **Moving through notes:** tap or swipe the right side for the next note, and the left side for the previous one.
+  - **From the jar,** next draws another random note.
+  - **Editing** is the pencil at the top.
+- **Reveal.** The context stays hidden until you tap **Reveal**, so you can remember the moment first. That's what was going on, notes on each line, and who else it's related to. This applies to notes from the jar too.
+  - **To change it:** **Settings** → **Reading notes** sets what shows straight away: who said it, the date, the time and the context.
+  - **Guessing first:** turn off "Who said it" and names show as ??? until you reveal them.
+  - **Date and time moved here** from Settings → Jars.
+- **Share a note as a picture.** In a note, tap the share icon to make a picture for your WhatsApp status or a chat.
+  - **Looks:** pick Paper, Bold or Clean, tall or square, then change the colour, font, bold or italics.
+  - **Context:** you can add it, and even shorten it just for the picture.
+  - **Explicit notes** can't be shared this way.
+- **Find duplicates.** **Settings** → **Find duplicates** lists notes that look the same.
+  - **Ticks:** the extra copies are ticked for you, and the one you keep picks up any star, context or more exact date the others had.
+  - **"Not duplicates"** hides a group if two people really did say the same thing.
+
+---
+
+## Coming from 1.5: also new from 1.6
 
 - **Dates you only half remember.** When you pick a date, a **Day · Month · Year** switch at the top lets you save just the year ("2024") or the month ("March 2024"). A quote from 2024 stays "2024"; it isn't put on 1 January.
-- **Tapping the jar doesn't open a note any more.** Shake your phone or tap **Shake the jar**. Don't like shaking? Turn it off in **Settings** → **Jars** → **Shake the phone to draw**.
+- **Tapping the jar doesn't open a note any more.** It wobbles. Shake your phone or tap **Shake the jar** to draw a note. Don't like shaking? Turn it off in **Settings** → **Jars** → **Shake the phone to draw**.
 - **Only these people.** **Settings** → **Who's in the jars** (it used to be "Hidden from the jars") lets you pick people, and only their notes come out of the jars.
 - **Copy the party code.** The party lobby has a **Copy code** button, to paste the code into a message.
 - **Easier note picking** when you share or add notes to a party. A **Filters** button has Only from, Leave out, Favourites, **Explicit only**, and Random 10 / 25 / 50. If explicit notes are allowed but your jar is locked, it tells you and offers **Unlock**.
@@ -35,7 +60,7 @@
 2. Tap **Update** (some phones say **Install**).
 3. **If Android asks to allow installing from that app** (WhatsApp, Files, Chrome…), allow it, then go back and tap Update again.
 4. **If Play Protect warns** that it doesn't recognise the app, that's because it isn't from the Play Store. Tap **More details** → **Install anyway**. It's the same app you already have.
-5. **Open People Jars.** The first time, it quietly updates how your notes' dates are stored. You won't see anything different.
+5. **Open People Jars.** Coming from 1.5, the first time it quietly updates how your notes' dates are stored. You won't see anything different.
 
 > **Don't uninstall the old app first.** On Android, uninstalling deletes everything saved in it. Updating over the top keeps it all.
 
@@ -45,31 +70,34 @@
 
 - **Explore** shows the same number of notes as before.
 - A few of your notes still show the same date (and time) as before.
-- **To see which version you have:** on your phone, open **Settings** → **Apps** → **People Jars**. The version is near the bottom and should say **1.6.0**.
+- **The version** (Settings → Apps → People Jars) says **1.7.0**.
 
 ---
 
 ## Sharing and parties
 
-**Everyone needs 1.6.** A phone on 1.6 and a phone on 1.5 can't share notes or play a party together.
+**1.6 and 1.7 work together.** Phones on either can share notes and play a party with each other.
 
-- **A 1.6 phone** says **"One phone needs updating"** and which one.
-- **A 1.5 phone** may only say it lost the connection, or that the versions are different.
+**1.5 can't join in.** A phone on 1.5 can't share with, or play a party with, a phone on 1.6 or 1.7.
 
-Install 1.6 on the older phone and try again.
+- **The newer phone** says **"One phone needs updating"** and which one.
+- **The 1.5 phone** may only say it lost the connection, or that the versions are different.
+
+Install 1.7 on the 1.5 phone and try again.
 
 ---
 
 ## What happens to your notes and backups
 
-- **Your notes are all kept.** The first time 1.6 opens, each note's date is rewritten in the new format, once:
+- **Your notes are all kept.** 1.7 doesn't change any of them.
+- **Coming from 1.5,** the first time the app opens, each note's date is rewritten in the newer format, once:
   - A note with a time keeps its time.
   - A note with only a day stays day-only.
   - A note without a date stays without one.
-- **Nothing else is touched:** people, favourites, locked notes, jokes, facts and settings stay as they are.
-- **If that first step gets interrupted** (the phone dies, or the app is closed), nothing is lost. The app still reads the old dates, and finishes the job next time it opens.
-- **Backups made in 1.5 restore fine in 1.6.**
-- **Backups made in 1.6 are for 1.6 and later.** Don't go back to 1.5.
+
+  People, favourites, locked notes, jokes, facts and settings aren't touched. If that step gets interrupted (the phone dies, or the app is closed), nothing is lost: the app still reads the old dates and finishes the job next time it opens.
+- **Backups from 1.5, 1.6 or 1.7 restore fine in 1.7.**
+- **Backups made in 1.6 or 1.7 are for 1.6 and later.** Don't go back to 1.5.
 
 ---
 
@@ -91,13 +119,17 @@ Open your phone's **Settings** → **Apps** → the app you opened the file from
    - Restoring only adds notes that are missing. It never deletes anything, and notes you already have aren't doubled up.
 4. **Tell whoever sent you the update** what you see. A screenshot helps.
 
+### The context or the date isn't showing on a note
+
+That's Reveal: tap **Reveal** under the note. To always see them straight away, go to **Settings** → **Reading notes**.
+
 ### Sharing or a party says a phone needs updating
 
-Install 1.6 on the phone it names.
+Install 1.7 on the phone it names.
 
 ### You had to uninstall after all
 
-1. Install 1.6.
+1. Install 1.7.
 2. Go to **Profile** → **Settings** → **Export and backup** → **Restore from a backup file**, and pick your backup.
 
 Your notes, people, who "Me" is, and any secrets you've found come back. A few settings aren't in the backup, so set them again:
@@ -106,32 +138,35 @@ Your notes, people, who "Me" is, and any secrets you've found come back. A few s
 - how your jars look,
 - who's in the jars (hidden people, and "Only these people"),
 - whether shaking the phone draws a note,
+- Reading notes (what shows before Reveal),
 - friends' phones.
 
 ### Never
 
-Don't install 1.5 again on top of 1.6. Android won't allow it without uninstalling, and uninstalling deletes your notes.
+Don't install an older version on top of a newer one. Android won't allow it without uninstalling, and uninstalling deletes your notes.
 
 ---
 
 ## For the person sending out the update
 
-Read this part before you send 1.6 to anyone.
+Read this part before you send 1.7 to anyone.
 
 **Checklist:**
 
-1. **`app.json` says `"version": "1.6.0"`,** so phones show the right version.
-2. **Build with `npm run apk`.**
-   - It signs with the app's real key and raises `versionCode`, which is what lets Android install it as an update.
+1. **`app.json` says `"version": "1.7.0"`,** so phones show the right version.
+2. **Build with `npm run apk`,** from an up-to-date `master` (`git pull` after the pull request is merged).
+   - It signs with the app's real key and raises `versionCode` in `app.json` by one, which is what lets Android install it as an update.
+   - **Commit `app.json` after every build, test builds too.** The next build counts up from the number in `app.json`. If that number falls behind one already installed on a phone, Android refuses the update.
    - It refuses to finish if the key doesn't match the last `PeopleJars.apk`.
    - Send **`PeopleJars.apk`**, never `PeopleJars-debugkey.apk`: that one can't install over anyone's app.
 3. **Try it on your own phone first:**
    1. Make a backup.
-   2. Install 1.6 over 1.5.
+   2. Install 1.7 over the version you have.
    3. Check the note count in Explore and a few dates.
-   4. Share a few notes between two of your own phones on 1.6.
+   4. Share a note as a picture.
+   5. Share a few notes with a phone on 1.6 or 1.7.
 4. **Keep a copy of the exact APK you send,** so you can send the same file again if someone asks.
-5. **Send it to everyone around the same time,** because sharing and parties need everyone on 1.6. Point people to the "Before you update" section.
+5. **Anyone still on 1.5** needs this update before they can share or play with you. Point them to [Before you update](#before-you-update-2-minutes).
 
 **Useful when someone reports a problem:**
 
@@ -139,11 +174,12 @@ Read this part before you send 1.6 to anyone.
 - **Notes missing:**
   - Ask whether they're unlocked, and how many notes Explore shows.
   - Then ask them to restore their pre-update backup. Restoring is safe to repeat: it only adds what's missing.
-- **How dates are stored, and the one-time move:** see [ROADMAP.md → 1.6: Partial dates](ROADMAP.md#16-partial-dates).
+- **"My context disappeared":** it's hidden until Reveal (1.7). Settings → Reading notes → The context shows it straight away.
+- **How dates are stored, and the one-time move from 1.5:** see [ROADMAP.md → 1.6: Partial dates](ROADMAP.md#16-partial-dates).
   - The move is marked done with `datesAsText` in the `kv` table of `peoplejars.db`.
   - If it fails, the app logs "could not rewrite note dates yet", converts dates as notes load, and tries the move again next start.
 - **Live logs on a test phone:** `npx expo run:android` with the phone plugged in. That's a debug build signed with a different key, so use a phone that doesn't have the release app on it.
-- **Version checks between phones:** `SHARE_VERSION` is 2 (`src/lib/share.ts`) and `PARTY_VERSION` is 3 (`src/lib/party/protocol.ts`).
+- **Version checks between phones:** `SHARE_VERSION` is 2 (`src/lib/share.ts`) and `PARTY_VERSION` is 3 (`src/lib/party/protocol.ts`). 1.7 didn't change either, so 1.6 and 1.7 work together.
 - **Found secrets** are saved as scrambled "marks" in settings and backups (`src/lib/secrets.ts`).
   - **Someone asking how to see what's in the cabinet:** it only appears on Profile after their first find.
   - **Marks can't be read or edited by hand.** A changed mark is ignored rather than breaking anything.

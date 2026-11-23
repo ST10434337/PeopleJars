@@ -2,7 +2,7 @@
 
 The master plan for the next version, kept in one file so any chat can pick it up.
 
-**Status:** steps 1–6 shipped in 1.5.0. Version 1.6 ([partial dates](#16-partial-dates), the [smaller changes](#16-smaller-changes), [secrets](#16-secrets) and the [1.6.1 fix](#161-fixes)) is merged into `master`; send it with [UPDATING-TO-1.6.md](UPDATING-TO-1.6.md). [Version 1.7](#version-17) is built on `feature/1.7`: the [note viewer](#17-note-viewer), [sharing a note as a picture](#17-share-a-note-as-a-picture) and [Find duplicates](#17-find-duplicates). Next: test on the phone, then 1.7.0, the pull request, and the update. Don't implement a section until it has been approved in chat.
+**Status:** steps 1–6 shipped in 1.5.0. Version 1.6 ([partial dates](#16-partial-dates), the [smaller changes](#16-smaller-changes), [secrets](#16-secrets) and the [1.6.1 fix](#161-fixes)) is merged into `master`. [Version 1.7.0](#version-17) is built and tested on a phone, on `feature/1.7`: the [note viewer](#17-note-viewer), [sharing a note as a picture](#17-share-a-note-as-a-picture) and [Find duplicates](#17-find-duplicates). Next: the pull request, then build and send it with [UPDATING.md](UPDATING.md), the guide for people on 1.5 or 1.6. After that, 1.8: [Finish the Quote](#party-modes). Don't implement a section until it has been approved in chat.
 
 How to use this file:
 
@@ -410,7 +410,7 @@ Also worth trying:
 
 **What:** a note keeps only the part of the date you know: a year, a month, a day, or a day and time. Missing parts are never filled in, so a quote from "2024" isn't on 1 January and isn't in January.
 
-**Updating from 1.5:** [UPDATING-TO-1.6.md](UPDATING-TO-1.6.md) is the guide to hand people on 1.5: backing up, installing over the top, what happens to their notes and backups, and what to do if something goes wrong. Keep its "What's new" list up to date as more 1.6 features land.
+**Updating:** [UPDATING.md](UPDATING.md) is the guide to hand people on an older version (it was `UPDATING-TO-1.6.md` until 1.7). It covers backing up, installing over the top, what happens to their notes and backups, and what to do if something goes wrong. Give it a new "What's new" section for each release, and keep the older ones for people who skip a version.
 
 **Saved as** `Entry.said`, ISO 8601 with reduced precision, in wall-clock time (`src/lib/said.ts`):
 
@@ -793,7 +793,7 @@ New ideas go here, one line each. They get sorted into the plan before anything 
 
 ### Version 1.6
 
-Agreed 2026-11-22: these six are 1.6. They're all built on `feature/partial-dates` and go in as one pull request. Then the version becomes 1.6.0 and the update goes out, with [UPDATING-TO-1.6.md](UPDATING-TO-1.6.md) for people on 1.5.
+Agreed 2026-11-22: these six are 1.6. They're all built on `feature/partial-dates` and go in as one pull request. Then the version becomes 1.6.0 and the update goes out, with [UPDATING.md](UPDATING.md) for people on 1.5.
 
 1. ~~**[Partial dates](#dates-and-logging)** and a **Now** button in the date picker.~~ → built, see [1.6: Partial dates](#16-partial-dates).
 2. ~~**Copy the party code** to the clipboard from the lobby.~~ → built, see [1.6: Smaller changes](#16-smaller-changes).
