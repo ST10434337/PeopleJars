@@ -2,7 +2,7 @@
 
 The master plan for the next version, kept in one file so any chat can pick it up.
 
-**Status:** steps 1–6 shipped in 1.5.0. Version 1.6.0 ([partial dates](#16-partial-dates), the [smaller changes](#16-smaller-changes) and [secrets](#16-secrets)) is merged and installed on the developer's phone. [1.6.1](#161-fixes) is on `fix/1.6.1`. Send the update with [UPDATING-TO-1.6.md](UPDATING-TO-1.6.md). Don't implement a section until it has been approved in chat.
+**Status:** steps 1–6 shipped in 1.5.0. Version 1.6 ([partial dates](#16-partial-dates), the [smaller changes](#16-smaller-changes), [secrets](#16-secrets) and the [1.6.1 fix](#161-fixes)) is merged into `master`; send it with [UPDATING-TO-1.6.md](UPDATING-TO-1.6.md). [Version 1.7](#version-17) is being designed on `feature/1.7`. Don't implement a section until it has been approved in chat.
 
 How to use this file:
 
@@ -659,17 +659,24 @@ Agreed 2026-11-22: these six are 1.6. They're all built on `feature/partial-date
 5. ~~**[Show only in jars](#the-jar-tab),** the opposite of Hidden from jars.~~ → built, see [1.6: Smaller changes](#16-smaller-changes).
 6. ~~**[Secrets groundwork](#secrets-easter-eggs-badges-and-quests)** and two Easter eggs: "Hello?" (tap the jar 7 times) and "Who's There?" (save a knock-knock joke).~~ → built, see [1.6: Secrets](#16-secrets).
 
-Next after that: the [note viewer](#viewing-notes), [sharing a note as a picture](#sharing-and-social), the [duplicate checker](#people-and-organising), and [Finish the Quote](#party-modes).
+### Version 1.7
 
-From the plan above, nothing has to come first:
+Agreed 2026-11-22, on `feature/1.7`, one pull request at the end. Each one is designed in chat before it's built.
 
-- The untested Share cases ([step 4](#4-share-with-a-friend)) and a party with 3+ phones are tests for the next APK, not code.
-- Handing over hosting can wait (it's in [Later](#later)).
+1. **[Note viewer](#viewing-notes):** read a note without opening the editor, and tap through notes like stories.
+2. **[Share a note as a picture](#sharing-and-social),** from the viewer. Needs `react-native-view-shot` (check the SDK 58 docs first); `expo-sharing` is already installed.
+3. **[Duplicate checker](#people-and-organising)** in Settings.
+
+**Not in 1.7:**
+- **[Finish the Quote](#party-modes)** is for 1.8. Party changes raise `PARTY_VERSION`, so every phone has to update before they can play together. Keeping them in their own release means 1.7 can go out without that.
+- **Handing over hosting** can wait (it's in [Later](#later)).
+- **The untested Share cases** ([step 4](#4-share-with-a-friend)) and a party with 3+ phones are tests for the next APK, not code.
+
+Nothing goes to Expo (no `eas update`, no cloud build). Test builds are `npm run apk` on this PC, installed over USB.
 
 ### Dates and logging
 
 - ~~**Partial dates:** a note dated by year, month, day, or day and time, without making up the missing parts. Picked with a Day · Month · Year switch, plus a Now button.~~ → built, see [1.6: Partial dates](#16-partial-dates).
-- **Tidy old 1 January notes** (optional): list notes dated 1 January with no time, so ones that really only had a year can be marked "year only" (or "month only" for the 1st of a month).
 
 ### The jar tab
 
