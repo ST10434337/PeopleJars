@@ -65,6 +65,8 @@ export default function NoteViewer() {
   const order = deck.kind === 'list' ? deck.ids : deck.seen;
   const [pos, setPos] = useState(() => Math.max(0, order.indexOf(id)));
   const [revealed, setRevealed] = useState(false);
+  /** Height of the space for the card, once laid out. */
+  const [stageH, setStageH] = useState(0);
   const [punch, setPunch] = useState(false);
 
   // Only notes you can see right now (locked ones drop out until you unlock).
@@ -154,6 +156,13 @@ export default function NoteViewer() {
     if (Math.abs(dx) >= SWIPE_PX) go(dx < 0 ? 1 : -1);
     else go(e.nativeEvent.pageX < width / 2 ? -1 : 1);
   };
+  const pressIn = (e: GestureResponderEvent) => {
+    pressStart.current = e.nativeEvent.pageX;
+  };
+
+  // The card is square at least, grows with a long note, and scrolls past the space there is.
+  const cardW = width - space.lg * 2;
+  const minH = stageH ? Math.min(cardW, stageH) : cardW;
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top + 4, paddingBottom: insets.bottom + space.md }]}>
@@ -171,6 +180,10 @@ export default function NoteViewer() {
               label={note.starred ? 'Remove from favourites' : 'Mark as favourite'}
               onPress={() => toggleStar(note.id)}
             />
+            {/* Explicit notes are never shared as pictures, so they don't get the button. */}
+            {!note.explicit ? (
+              <IconButton icon="share-social-outline" label="Share as a picture" onPress={() => router.push(`/picture/${note.id}`)} />
+            ) : null}
             <IconButton icon="create-outline" label="Edit this note" onPress={() => router.push(`/entry/${note.id}`)} />
           </>
         ) : null}
@@ -178,35 +191,37 @@ export default function NoteViewer() {
 
       {note ? (
         <>
-          <Animated.View
-            {...swipe.panHandlers}
-            style={[
-              styles.paper,
-              { backgroundColor: paperColor(note, settings) },
-              { opacity: fade, transform: [{ translateX: Animated.add(slide, drag) }, { rotate: '-0.6deg' }] },
-            ]}>
-            <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+          <View style={styles.stage} onLayout={(e) => setStageH(e.nativeEvent.layout.height)} {...swipe.panHandlers}>
+            {/* Taps around the card count as well as taps on it. */}
+            <Pressable style={StyleSheet.absoluteFill} onPressIn={pressIn} onPress={canMove ? tap : undefined} accessible={false} />
+            <Animated.View
+              style={[
+                styles.paper,
+                { backgroundColor: paperColor(note, settings) },
+                stageH ? { maxHeight: stageH } : null,
+                { opacity: fade, transform: [{ translateX: Animated.add(slide, drag) }] },
+              ]}>
               <Pressable
-                style={styles.tapArea}
-                onPressIn={(e) => {
-                  pressStart.current = e.nativeEvent.pageX;
-                }}
+                style={[styles.tapArea, { minHeight: minH }]}
+                onPressIn={pressIn}
                 onPress={canMove ? tap : undefined}
                 accessible={false}>
-                <NotePaper
-                  note={note}
-                  hidden={hidden}
-                  revealed={revealed}
-                  punchRevealed={punch}
-                  onRevealPunch={() => {
-                    setPunch(true);
-                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                  }}
-                />
-                {note.explicit ? <Text style={styles.tag}>[E]</Text> : null}
+                <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+                  <NotePaper
+                    note={note}
+                    hidden={hidden}
+                    revealed={revealed}
+                    punchRevealed={punch}
+                    onRevealPunch={() => {
+                      setPunch(true);
+                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                    }}
+                  />
+                  {note.explicit ? <Text style={styles.tag}>[E]</Text> : null}
+                </ScrollView>
               </Pressable>
-            </ScrollView>
-          </Animated.View>
+            </Animated.View>
+          </View>
 
           <View style={styles.controls}>
             {canMove ? <IconButton icon="chevron-back" label="Previous note" onPress={() => go(-1)} /> : null}
@@ -257,8 +272,8 @@ const styles = StyleSheet.create({
   counter: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   counterText: { fontSize: 14, fontWeight: '700', color: colors.sub },
   iconBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  stage: { flex: 1, justifyContent: 'center' },
   paper: {
-    flex: 1,
     borderRadius: 18,
     shadowColor: '#2B2233',
     shadowOpacity: 0.12,
@@ -266,8 +281,9 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 6 },
     elevation: 4,
   },
-  scroll: { flexGrow: 1 },
-  tapArea: { flexGrow: 1, justifyContent: 'center', padding: 26, gap: 12 },
+  tapArea: { flexShrink: 1, justifyContent: 'center' },
+  scroll: { flexGrow: 0, flexShrink: 1 },
+  scrollContent: { padding: 26, gap: 12 },
   tag: { fontSize: 13, fontWeight: '800', color: colors.ink, opacity: 0.7 },
   controls: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 46 },
   hint: { fontSize: 12.5, color: colors.sub, textAlign: 'center' },

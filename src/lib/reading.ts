@@ -14,8 +14,13 @@ export function hiddenParts(e: Entry, s: Settings): ReadingPart[] {
   const out: ReadingPart[] = [];
   if (!s.readShowWho && directPeople(e).length > 0) out.push('who');
   if (!s.jarShowDate && e.said != null) out.push('date');
-  if (!s.readShowContext && (e.context.trim() || e.related.length)) out.push('context');
+  if (!s.readShowContext && hasContext(e)) out.push('context');
   return out;
+}
+
+/** The note's context, notes on its lines, or related people: what "the context" covers when reading. */
+export function hasContext(e: Entry): boolean {
+  return !!e.context.trim() || e.related.length > 0 || e.lines.some((l) => !!l.note?.trim());
 }
 
 /** "a", "a and b", "a, b and c". */

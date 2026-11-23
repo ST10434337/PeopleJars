@@ -3,7 +3,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useNoteResolve } from '@/lib/me';
-import { ReadingPart, revealLabel } from '@/lib/reading';
+import { hasContext, ReadingPart, revealLabel } from '@/lib/reading';
 import { formatSaid } from '@/lib/said';
 import { useSettings } from '@/lib/store';
 import { colors, radius } from '@/lib/theme';
@@ -14,10 +14,11 @@ import { NoteBody, RelatedLine } from './EntryCard';
 const SUB_INK = 'rgba(43,34,51,0.72)';
 
 /**
- * A note as you read it on paper: its words, who said it, the date, and the
- * context with related people. Anything in `hidden` (see hiddenParts) waits
- * until `revealed`. The Reveal button is separate (RevealPartsButton), so the
- * jar's pop-up and the viewer can each put it where it fits.
+ * A note as you read it on paper: the context at the top, then the words (each
+ * line's own note under that line), who said it, the date, and related people at
+ * the bottom. Anything in `hidden` (see hiddenParts) waits until `revealed`; the
+ * context, line notes and related people come and go together. The Reveal button
+ * is separate (RevealPartsButton), so the jar's pop-up and the viewer can each put it where it fits.
  */
 export function NotePaper({
   note,
@@ -36,10 +37,11 @@ export function NotePaper({
   const settings = useSettings();
   const resolve = useNoteResolve();
   const shows = (part: ReadingPart) => revealed || !hidden.includes(part);
-  const hasContext = !!note.context.trim() || note.related.length > 0;
+  const context = hasContext(note) && shows('context');
 
   return (
     <View style={styles.wrap}>
+      {context && note.context.trim() ? <Text style={styles.contextTop}>{note.context}</Text> : null}
       <NoteBody
         large
         onPaper
@@ -49,11 +51,11 @@ export function NotePaper({
         onReveal={onRevealPunch}
         hideNames={!shows('who')}
         hideContext
+        hideLineNotes={!context}
       />
       {shows('date') ? <Text style={styles.when}>{formatSaid(note.said, settings.jarShowTime)}</Text> : null}
-      {hasContext && shows('context') ? (
-        <View style={styles.context}>
-          {note.context.trim() ? <Text style={styles.contextText}>{note.context}</Text> : null}
+      {context && note.related.length ? (
+        <View style={styles.related}>
           <RelatedLine ids={note.related.map((r) => r.id)} resolve={resolve} onPaper />
         </View>
       ) : null}
@@ -92,14 +94,22 @@ export function RevealPartsButton({
 const styles = StyleSheet.create({
   wrap: { gap: 12 },
   when: { fontSize: 13, fontWeight: '700', color: SUB_INK },
-  context: {
-    gap: 6,
+  contextTop: {
+    fontSize: 15,
+    lineHeight: 21,
+    fontStyle: 'italic',
+    color: SUB_INK,
+    paddingBottom: 10,
+    borderBottomWidth: 1,
+    borderStyle: 'dashed',
+    borderBottomColor: 'rgba(43,34,51,0.3)',
+  },
+  related: {
     paddingTop: 10,
     borderTopWidth: 1,
     borderStyle: 'dashed',
     borderTopColor: 'rgba(43,34,51,0.3)',
   },
-  contextText: { fontSize: 15, lineHeight: 21, fontStyle: 'italic', color: SUB_INK },
   reveal: {
     flexDirection: 'row',
     alignItems: 'center',

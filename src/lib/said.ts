@@ -174,3 +174,12 @@ export function saidFutureLabel(s: Said, now: number = Date.now()): string | nul
 export function saidPhrase(s: Said): string {
   return `${s.length >= 10 ? 'on' : 'in'} ${formatSaid(s, false)}`;
 }
+
+/** Short and plain, for a shared picture: '14 Mar 2024', 'March 2024' or '2024'. Never a weekday or time. */
+export function formatSaidPlain(s: Said): string {
+  const p = parseSaid(s);
+  if (!p) return '';
+  if (p.month == null) return `${p.year}`;
+  if (p.day == null) return `${MONTHS_LONG[p.month]} ${p.year}`;
+  return `${p.day} ${MONTHS[p.month]} ${p.year}`;
+}

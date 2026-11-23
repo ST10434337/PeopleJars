@@ -33,6 +33,7 @@ export function NoteBody({
   onReveal,
   hideNames,
   hideContext,
+  hideLineNotes,
 }: {
   note: NoteShape;
   resolve: (id: string | null) => Person | undefined;
@@ -49,6 +50,8 @@ export function NoteBody({
   hideNames?: boolean;
   /** Leave the context out (the note viewer shows it after Reveal). */
   hideContext?: boolean;
+  /** Leave out each line's own note (part of the context in the note viewer). */
+  hideLineNotes?: boolean;
 }) {
   const size = large ? 19 : 16;
   const lineStyle = { fontSize: size, lineHeight: size * 1.4 };
@@ -72,7 +75,7 @@ export function NoteBody({
     );
 
   const noteLine = (l: QuoteLine) =>
-    l.note ? <Text style={[styles.lineNote, { color: subInk }, large && { fontSize: 14.5 }]}>{l.note}</Text> : null;
+    l.note && !hideLineNotes ? <Text style={[styles.lineNote, { color: subInk }, large && { fontSize: 14.5 }]}>{l.note}</Text> : null;
 
   const kicker = (label: string, person: Person | undefined, fallback: string) => (
     <Text style={[styles.kicker, { color: subInk }]}>

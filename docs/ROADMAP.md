@@ -2,7 +2,7 @@
 
 The master plan for the next version, kept in one file so any chat can pick it up.
 
-**Status:** steps 1–6 shipped in 1.5.0. Version 1.6 ([partial dates](#16-partial-dates), the [smaller changes](#16-smaller-changes), [secrets](#16-secrets) and the [1.6.1 fix](#161-fixes)) is merged into `master`; send it with [UPDATING-TO-1.6.md](UPDATING-TO-1.6.md). [Version 1.7](#version-17) is in progress on `feature/1.7`: the [note viewer](#17-note-viewer) is built. Don't implement a section until it has been approved in chat.
+**Status:** steps 1–6 shipped in 1.5.0. Version 1.6 ([partial dates](#16-partial-dates), the [smaller changes](#16-smaller-changes), [secrets](#16-secrets) and the [1.6.1 fix](#161-fixes)) is merged into `master`; send it with [UPDATING-TO-1.6.md](UPDATING-TO-1.6.md). [Version 1.7](#version-17) is in progress on `feature/1.7`: the [note viewer](#17-note-viewer) and [sharing a note as a picture](#17-share-a-note-as-a-picture) are built. Don't implement a section until it has been approved in chat.
 
 How to use this file:
 
@@ -580,12 +580,13 @@ Read a note without opening the editor, and move through notes like stories. Bui
 **Opening it:** tapping a note card in Explore or on a person's page, and **Open** on the jar's pop-up. All of them used to go straight to editing; now editing is the pencil in the viewer.
 
 **The screen** (`src/app/note/[id].tsx`):
-- **The note:** full screen, on paper. Each note always gets the same colour (`paperColor` in `src/lib/reading.ts`), and explicit notes use the potion's paper. The jar's pop-up now uses the same colours.
+- **The note:** a straight card on its own paper colour, centred. It's square for most notes, grows taller for long ones, and scrolls only past the space there is. Each note always gets the same colour (`paperColor` in `src/lib/reading.ts`), and explicit notes use the potion's paper. The jar's pop-up now uses the same colours.
+- **Changed after the first phone test:** the card used to fill the whole screen, which left a lot of empty colour.
 - **Top bar:** close, where you are, favourite star, and edit.
 - **Under the note:** previous and next arrows, with the **Reveal** button between them.
 
 **Moving through notes:**
-- **Tap** the right half for the next note and the left half for the previous one.
+- **Tap** the right half for the next note and the left half for the previous one. Taps in the space around the card count too.
 - **Swipe** left for the next note and right for the previous one.
 - **Previous and next arrows** under the note do the same, for screen readers too.
 - **One move per gesture,** so a swipe never also counts as a tap.
@@ -601,6 +602,7 @@ Read a note without opening the editor, and move through notes like stories. Bui
 **Reveal and Settings → Reading notes** (`src/app/settings/reading.tsx`):
 - **Settings:** switches for what shows straight away: **Who said it** (`readShowWho`, on), **The date** (`jarShowDate`, on), **The time** (`jarShowTime`, on) and **The context** (`readShowContext`, off). The context includes related people.
 - **Anything off** waits for **Reveal**, whose label says what it will show ("Reveal who said it and the context"). After Reveal it becomes **Hide again**.
+- **Where the context goes:** the general context at the top, above the quote or joke; each line's own note under that line; related people at the bottom. All three count as "the context", so they show and hide together. (Changed after the first phone test: the context and related people used to sit together at the bottom, and line notes always showed.)
 - **Moving to another note** hides everything again.
 - **These apply to the jar's pop-up too.** So the pop-up now hides the context until Reveal by default; before, it always showed.
 - **Hidden names** show as "???", for guessing first. Joke characters still show.
@@ -620,6 +622,59 @@ Read a note without opening the editor, and move through notes like stories. Bui
 - **Edit:** the pencil opened the editor, and back returned to the viewer.
 
 **Not tried yet:** on a real phone (swipes and haptics). In the browser, dragging the mouse over the words selects them instead of swiping; touch doesn't.
+
+---
+
+## 1.7: Share a note as a picture
+
+Turn a note into a picture for a WhatsApp status or a chat. Built 2026-11-23 on `feature/1.7`.
+
+**Where:** the share icon in the note viewer's top bar, which opens **Share as a picture** (`src/app/picture/[id].tsx`). Explicit notes have no share icon, and the screen refuses them if reached another way.
+
+**The screen:**
+- **A live preview,** then the options.
+- **Look:** three presets that set everything at once, as a starting point.
+  - **Paper:** the default. The note on its own paper colour, on the app's cream.
+  - **Bold:** full colour with big text.
+  - **Clean:** white, with serif italics and an orange rule.
+- **Size:** Story (tall, 9:16) or Square.
+- **Colour:** white, cream and the seven note colours. With Paper it colours the note; with Bold or Clean, the background.
+- **Text:**
+  - **Font:** Plain or Serif.
+  - **Bold:** for a quote with several people, a **Bold Luke** / **Bold Josh** chip for each person. Otherwise one **Bold** chip.
+  - **Italics.**
+- **Show:**
+  - **The date:** on by default.
+  - **Context:** off by default. When it's on, the context can be edited **for this picture only**; the note itself never changes.
+- **Share:**
+  1. Captures the picture 1080 pixels wide as a PNG (`react-native-view-shot` 6.1.1, `captureRef`).
+  2. Opens Android's share sheet (`expo-sharing`, `shareAsync`).
+  3. Where sharing isn't available (the web preview), it says so instead.
+
+**The picture** (`ShareCard.tsx`):
+- **Top:** the app's icon and PEOPLE JARS.
+- **Middle:** the words.
+- **Bottom:** "— Sam · 3 Oct 2026", and the context if chosen.
+- **Always real names,** never "Me": friends don't know who Me is.
+- **Quotes with several people** keep the script layout ("Luke: …", "Josh: …").
+- **Paraphrases** keep their ‘single quotes’.
+- **Jokes** show in full, punchline included (you can't tap a picture), "told by" their teller.
+- **Facts** start with "A FACT ABOUT SAM".
+- **Text size** shrinks with longer notes (`fitFontSize`).
+- **How it's drawn:** at 360×640 (or 360×360) and shrunk for the preview, so the saved picture stays sharp.
+
+**Presets and options:** `src/lib/sharePicture.ts` (`applyLook`, `PICTURE_COLORS`, `isBoldLine`).
+
+**Tested in the web preview (phone size):**
+- **Paper:** green paper and "— Sam" with Sam set as Me.
+- **Bold and Clean** both drew as designed.
+- **Square with context:** edited the context for the picture, and the note kept its own.
+- **Per-person bold:** Luke's line bold and Josh's not.
+- **Share in the browser:** showed "Sharing isn't available here".
+
+**Not tried yet:** capturing and sharing on a real phone (needs a new APK; the library is new), and how the picture looks in WhatsApp.
+
+**Ideas for later:** unlockable backgrounds as secret rewards, a pick of fonts, and Save to photos (needs `expo-media-library`).
 
 ---
 
@@ -714,7 +769,7 @@ Agreed 2026-11-22: these six are 1.6. They're all built on `feature/partial-date
 Agreed 2026-11-22, on `feature/1.7`, one pull request at the end. Each one is designed in chat before it's built.
 
 1. ~~**[Note viewer](#viewing-notes):** read a note without opening the editor, and tap through notes like stories.~~ → built, see [1.7: Note viewer](#17-note-viewer).
-2. **[Share a note as a picture](#sharing-and-social),** from the viewer. Needs `react-native-view-shot` (check the SDK 58 docs first); `expo-sharing` is already installed.
+2. ~~**[Share a note as a picture](#sharing-and-social),** from the viewer.~~ → built, see [1.7: Share a note as a picture](#17-share-a-note-as-a-picture).
 3. **[Duplicate checker](#people-and-organising)** in Settings.
 
 **Not in 1.7:**
@@ -776,12 +831,8 @@ Today's game becomes one mode of several.
 
 ### Sharing and social
 
-- **Share a note as a picture,** for WhatsApp statuses and chats.
-  - **Size:** portrait (phone) or square, depending on the note.
-  - **On it:** "People Jars" and the icon at the top, then the date, who said it, and the note, direct or paraphrased.
-  - **How:** probably `react-native-view-shot` with `expo-sharing`. Check the SDK 58 docs.
-  - **Explicit notes can never be shared this way.**
-  - **Unlockable backgrounds** for the picture can be secret rewards.
+- ~~**Share a note as a picture,** for WhatsApp statuses and chats.~~ → built, see [1.7: Share a note as a picture](#17-share-a-note-as-a-picture).
+  - **Still to come:** unlockable backgrounds for the picture, as secret rewards.
 
 ### Recaps and looking back
 
