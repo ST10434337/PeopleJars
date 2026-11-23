@@ -117,9 +117,20 @@ export interface Settings {
   jarOnly: string[];
   /** Shaking the phone draws a note (the Shake button always does). */
   jarShake: boolean;
-  /** Show when a drawn note was said. Off also hides the time. */
+  /**
+   * Reading notes (the jar's pop-up and the note viewer): what shows straight away.
+   * Anything off stays hidden until Reveal is tapped. Date off also hides the time.
+   */
   jarShowDate: boolean;
   jarShowTime: boolean;
+  /** Who said, told or is in the note. Off: guess first, then Reveal. */
+  readShowWho: boolean;
+  /** The context and related people. Off by default: they wait for Reveal. */
+  readShowContext: boolean;
+  /** The viewer's "tap the sides" hint stops once next or previous has been used. */
+  viewerNavUsed: boolean;
+  /** Find duplicates: groups marked "Not duplicates" (their note ids, sorted, joined with |). */
+  dupIgnored: string[];
   /** Jokes / facts can come out of the normal jar and the explicit jar. */
   jarShowJokes: boolean;
   jarShowFacts: boolean;
@@ -157,6 +168,10 @@ export const DEFAULT_SETTINGS: Settings = {
   jarShake: true,
   jarShowDate: true,
   jarShowTime: true,
+  readShowWho: true,
+  readShowContext: false,
+  viewerNavUsed: false,
+  dupIgnored: [],
   jarShowJokes: true,
   jarShowFacts: false,
   jokesJar: false,

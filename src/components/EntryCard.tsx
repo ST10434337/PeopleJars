@@ -6,6 +6,7 @@ import { Pressable, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-n
 import { formatSaid } from '@/lib/said';
 import { useNoteResolve } from '@/lib/me';
 import { punchlineIndex } from '@/lib/model';
+import { setViewerDeck } from '@/lib/reading';
 import { useActions } from '@/lib/store';
 import { colors, radius, space } from '@/lib/theme';
 import { Entry, Person, QuoteLine } from '@/lib/types';
@@ -30,6 +31,9 @@ export function NoteBody({
   part = 'all',
   revealed = true,
   onReveal,
+  hideNames,
+  hideContext,
+  hideLineNotes,
 }: {
   note: NoteShape;
   resolve: (id: string | null) => Person | undefined;
@@ -42,6 +46,12 @@ export function NoteBody({
   revealed?: boolean;
   /** For part 'all': when given, a hidden punchline gets a tap-to-reveal button. */
   onReveal?: () => void;
+  /** Who said it, told it or is in it shows as "???", for guessing first. Joke characters still show. */
+  hideNames?: boolean;
+  /** Leave the context out (the note viewer shows it after Reveal). */
+  hideContext?: boolean;
+  /** Leave out each line's own note (part of the context in the note viewer). */
+  hideLineNotes?: boolean;
 }) {
   const size = large ? 19 : 16;
   const lineStyle = { fontSize: size, lineHeight: size * 1.4 };
@@ -49,18 +59,23 @@ export function NoteBody({
   const punch = punchlineIndex(note);
   const owner = resolve(note.ownerId);
 
-  const personName = (person: Person | undefined, fallback: string, suffix = '') => (
-    <Text
-      style={[styles.name, { color: onPaper ? colors.ink : (person?.color ?? colors.sub) }]}
-      onPress={person && onPressPerson ? () => onPressPerson(person.id) : undefined}
-      suppressHighlighting>
-      {person?.name ?? fallback}
-      {suffix}
-    </Text>
-  );
+  const personName = (person: Person | undefined, fallback: string, suffix = '') =>
+    hideNames ? (
+      <Text style={[styles.name, { color: onPaper ? 'rgba(43,34,51,0.55)' : colors.faint }]}>
+        ???{suffix}
+      </Text>
+    ) : (
+      <Text
+        style={[styles.name, { color: onPaper ? colors.ink : (person?.color ?? colors.sub) }]}
+        onPress={person && onPressPerson ? () => onPressPerson(person.id) : undefined}
+        suppressHighlighting>
+        {person?.name ?? fallback}
+        {suffix}
+      </Text>
+    );
 
   const noteLine = (l: QuoteLine) =>
-    l.note ? <Text style={[styles.lineNote, { color: subInk }, large && { fontSize: 14.5 }]}>{l.note}</Text> : null;
+    l.note && !hideLineNotes ? <Text style={[styles.lineNote, { color: subInk }, large && { fontSize: 14.5 }]}>{l.note}</Text> : null;
 
   const kicker = (label: string, person: Person | undefined, fallback: string) => (
     <Text style={[styles.kicker, { color: subInk }]}>
@@ -82,7 +97,7 @@ export function NoteBody({
     part !== 'punchline' ? (
       <>
         {note.type === 'joke' ? kicker('JOKE · TOLD BY', owner, 'Unknown') : null}
-        {note.context ? (
+        {note.context && !hideContext ? (
           <Text style={[styles.context, { color: subInk }, large && { fontSize: 15, lineHeight: 21 }]}>{note.context}</Text>
         ) : null}
       </>
@@ -184,19 +199,28 @@ export function RelatedLine({
   );
 }
 
+/** Opens a note in the viewer, where next and previous move through `ids` (just this note if not given). */
+export function openNote(id: string, ids?: string[]): void {
+  setViewerDeck({ kind: 'list', ids: ids?.includes(id) ? ids : [id] });
+  router.push(`/note/${id}`);
+}
+
 export function EntryCard({
   entry,
   onPress,
+  deck,
   style,
 }: {
   entry: Entry;
   onPress?: () => void;
+  /** The notes around this one (e.g. the search results), for next and previous in the viewer. */
+  deck?: string[];
   style?: StyleProp<ViewStyle>;
 }) {
   const resolve = useNoteResolve();
   const { toggleStar } = useActions();
   const [revealed, setRevealed] = useState(false);
-  const open = onPress ?? (() => router.push(`/entry/${entry.id}`));
+  const open = onPress ?? (() => openNote(entry.id, deck));
   const toProfile = (id: string) => router.push(`/person/${id}`);
   const allParaphrase = entry.type === 'quote' && entry.lines.length > 0 && entry.lines.every((l) => l.kind === 'paraphrase');
   const hasPunchline = punchlineIndex(entry) >= 0;
@@ -207,13 +231,13 @@ export function EntryCard({
       <Pressable
         onPress={open}
         accessibilityRole="button"
-        accessibilityHint="Opens this note for editing"
+        accessibilityHint="Opens this note"
         style={({ pressed }) => pressed && { opacity: 0.7 }}>
         <NoteBody note={entry} part="setup" resolve={resolve} onPressPerson={toProfile} />
       </Pressable>
       {hasPunchline && !revealed ? <RevealButton onPress={() => setRevealed(true)} /> : null}
       {hasPunchline && revealed ? (
-        <Pressable onPress={open} accessibilityRole="button" accessibilityHint="Opens this note for editing">
+        <Pressable onPress={open} accessibilityRole="button" accessibilityHint="Opens this note">
           <NoteBody note={entry} part="punchline" resolve={resolve} />
         </Pressable>
       ) : null}

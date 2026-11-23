@@ -2,7 +2,7 @@
 
 The master plan for the next version, kept in one file so any chat can pick it up.
 
-**Status:** steps 1–6 shipped in 1.5.0. Version 1.6.0 ([partial dates](#16-partial-dates), the [smaller changes](#16-smaller-changes) and [secrets](#16-secrets)) is merged and installed on the developer's phone. [1.6.1](#161-fixes) is on `fix/1.6.1`. Send the update with [UPDATING-TO-1.6.md](UPDATING-TO-1.6.md). Don't implement a section until it has been approved in chat.
+**Status:** steps 1–6 shipped in 1.5.0. Version 1.6 ([partial dates](#16-partial-dates), the [smaller changes](#16-smaller-changes), [secrets](#16-secrets) and the [1.6.1 fix](#161-fixes)) is merged into `master`. [Version 1.7.0](#version-17) is built and tested on a phone, on `feature/1.7`: the [note viewer](#17-note-viewer), [sharing a note as a picture](#17-share-a-note-as-a-picture) and [Find duplicates](#17-find-duplicates). Next: the pull request, then build and send it with [UPDATING.md](UPDATING.md), the guide for people on 1.5 or 1.6. After that, 1.8: [Finish the Quote](#party-modes). Don't implement a section until it has been approved in chat.
 
 How to use this file:
 
@@ -410,7 +410,7 @@ Also worth trying:
 
 **What:** a note keeps only the part of the date you know: a year, a month, a day, or a day and time. Missing parts are never filled in, so a quote from "2024" isn't on 1 January and isn't in January.
 
-**Updating from 1.5:** [UPDATING-TO-1.6.md](UPDATING-TO-1.6.md) is the guide to hand people on 1.5: backing up, installing over the top, what happens to their notes and backups, and what to do if something goes wrong. Keep its "What's new" list up to date as more 1.6 features land.
+**Updating:** [UPDATING.md](UPDATING.md) is the guide to hand people on an older version (it was `UPDATING-TO-1.6.md` until 1.7). It covers backing up, installing over the top, what happens to their notes and backups, and what to do if something goes wrong. Give it a new "What's new" section for each release, and keep the older ones for people who skip a version.
 
 **Saved as** `Entry.said`, ISO 8601 with reduced precision, in wall-clock time (`src/lib/said.ts`):
 
@@ -573,6 +573,149 @@ On `fix/1.6.1`, started 2026-11-22.
 
 ---
 
+## 1.7: Note viewer
+
+Read a note without opening the editor, and move through notes like stories. Built 2026-11-23 on `feature/1.7`.
+
+**Opening it:** tapping a note card in Explore or on a person's page, and **Open** on the jar's pop-up. All of them used to go straight to editing; now editing is the pencil in the viewer.
+
+**The screen** (`src/app/note/[id].tsx`):
+- **The note:** a straight card on its own paper colour, centred. It's square for most notes, grows taller for long ones, and scrolls only past the space there is. Each note always gets the same colour (`paperColor` in `src/lib/reading.ts`), and explicit notes use the potion's paper. The jar's pop-up now uses the same colours.
+- **Changed after the first phone test:** the card used to fill the whole screen, which left a lot of empty colour.
+- **Top bar:** close, where you are, favourite star, and edit.
+- **Under the note:** previous and next arrows, with the **Reveal** button between them.
+
+**Moving through notes:**
+- **Tap** the right half for the next note and the left half for the previous one. Taps in the space around the card count too.
+- **Swipe** left for the next note and right for the previous one.
+- **Previous and next arrows** under the note do the same, for screen readers too.
+- **One move per gesture,** so a swipe never also counts as a tap.
+- **At either end,** the note gives a little bump.
+- **The hint** "Tap the left or right side…" shows until next or previous has been used once (`Settings.viewerNavUsed`).
+
+**Which notes come next** (`ViewerDeck`):
+- **From Explore or a person's page:** that list, in its order. The top bar says "3 of 48".
+- **From the jar:** next draws another random note from the same jar, and previous goes back through the ones already seen. The top bar names the jar.
+- **Locked notes** drop out until you unlock.
+- **A note that's been deleted** shows "That note isn't here" with Close.
+
+**Reveal and Settings → Reading notes** (`src/app/settings/reading.tsx`):
+- **Settings:** switches for what shows straight away: **Who said it** (`readShowWho`, on), **The date** (`jarShowDate`, on), **The time** (`jarShowTime`, on) and **The context** (`readShowContext`, off). The context includes related people.
+- **Anything off** waits for **Reveal**, whose label says what it will show ("Reveal who said it and the context"). After Reveal it becomes **Hide again**.
+- **Where the context goes:** the general context at the top, above the quote or joke; each line's own note under that line; related people at the bottom. All three count as "the context", so they show and hide together. (Changed after the first phone test: the context and related people used to sit together at the bottom, and line notes always showed.)
+- **Moving to another note** hides everything again.
+- **These apply to the jar's pop-up too.** So the pop-up now hides the context until Reveal by default; before, it always showed.
+- **Hidden names** show as "???", for guessing first. Joke characters still show.
+- **A joke's punchline** keeps its own tap-to-reveal inside the note.
+- **Date and time moved** here from Settings → Jars. The Settings list has a **Reading notes** row ("The context waits for Reveal").
+
+**Shared pieces:**
+- `NotePaper` and `RevealPartsButton` (`src/components/NotePaper.tsx`) draw a note on paper for both the jar's pop-up and the viewer.
+- `NoteBody` gained `hideNames` and `hideContext`.
+- `openNote(id, ids)` in `EntryCard.tsx` opens the viewer.
+
+**Tested in the web preview (phone size):**
+- **From Explore:** "2 of 5". Reveal showed the context, and moving on hid it again.
+- **Moving:** tap right, tap left, swipe left and swipe right all went the right way. The punchline button revealed the punchline without moving on.
+- **From the jar:** Open showed the viewer naming the jar. Next drew two random notes, and previous went back.
+- **Who said it off:** names showed "???" until "Reveal who said it and the context".
+- **Edit:** the pencil opened the editor, and back returned to the viewer.
+
+**Not tried yet:** on a real phone (swipes and haptics). In the browser, dragging the mouse over the words selects them instead of swiping; touch doesn't.
+
+---
+
+## 1.7: Share a note as a picture
+
+Turn a note into a picture for a WhatsApp status or a chat. Built 2026-11-23 on `feature/1.7`.
+
+**Where:** the share icon in the note viewer's top bar, which opens **Share as a picture** (`src/app/picture/[id].tsx`). Explicit notes have no share icon, and the screen refuses them if reached another way.
+
+**The screen:**
+- **A live preview,** then the options.
+- **Look:** three presets that set everything at once, as a starting point.
+  - **Paper:** the default. The note on its own paper colour, on the app's cream.
+  - **Bold:** full colour with big text.
+  - **Clean:** white, with serif italics and an orange rule.
+- **Size:** Story (tall, 9:16) or Square.
+- **Colour:** white, cream and the seven note colours. With Paper it colours the note; with Bold or Clean, the background.
+- **Text:**
+  - **Font:** Plain or Serif.
+  - **Bold:** for a quote with several people, a **Bold Luke** / **Bold Josh** chip for each person. Otherwise one **Bold** chip.
+  - **Italics.**
+- **Show:**
+  - **The date:** on by default.
+  - **Context:** off by default. When it's on, the context can be edited **for this picture only**; the note itself never changes.
+- **Share:**
+  1. Captures the picture 1080 pixels wide as a PNG (`react-native-view-shot` 6.1.1, `captureRef`).
+  2. Opens Android's share sheet (`expo-sharing`, `shareAsync`).
+  3. Where sharing isn't available (the web preview), it says so instead.
+
+**The picture** (`ShareCard.tsx`):
+- **Top:** the app's icon and PEOPLE JARS.
+- **Middle:** the words.
+- **Bottom:** "— Sam · 3 Oct 2026", and the context if chosen.
+- **Always real names,** never "Me": friends don't know who Me is.
+- **Quotes with several people** keep the script layout ("Luke: …", "Josh: …").
+- **Paraphrases** keep their ‘single quotes’.
+- **Jokes** show in full, punchline included (you can't tap a picture), "told by" their teller.
+- **Facts** start with "A FACT ABOUT SAM".
+- **Text size** shrinks with longer notes (`fitFontSize`).
+- **How it's drawn:** at 360×640 (or 360×360) and shrunk for the preview, so the saved picture stays sharp.
+
+**Presets and options:** `src/lib/sharePicture.ts` (`applyLook`, `PICTURE_COLORS`, `isBoldLine`).
+
+**Tested in the web preview (phone size):**
+- **Paper:** green paper and "— Sam" with Sam set as Me.
+- **Bold and Clean** both drew as designed.
+- **Square with context:** edited the context for the picture, and the note kept its own.
+- **Per-person bold:** Luke's line bold and Josh's not.
+- **Share in the browser:** showed "Sharing isn't available here".
+
+**Not tried yet:** capturing and sharing on a real phone (needs a new APK; the library is new), and how the picture looks in WhatsApp.
+
+**Ideas for later:** unlockable backgrounds as secret rewards, a pick of fonts, and Save to photos (needs `expo-media-library`).
+
+---
+
+## 1.7: Find duplicates
+
+Settings → **Find duplicates** (`src/app/settings/duplicates.tsx`): notes that look the same, grouped, to tidy up. Built 2026-11-23 on `feature/1.7`.
+
+**What counts as the same** (`src/lib/duplicates.ts`):
+- **Same words** (the default): the same type, and the same words once capitals, punctuation and spacing are ignored, whatever the dates. A shared copy can have a different date.
+- **Nearly the same** (a tap away): also catches typos and small changes.
+  - **The rule:** about one change in every 8 letters.
+  - **How:** it only compares notes that share a longer word, so it stays quick. 3,000 notes take about 0.2 s on a PC. It shows "Checking…" while it works.
+- **Same words, different people,** like two people both saying "That's what she said": the group still shows, with a warning, and nothing in it is ticked.
+
+**Each group:**
+- **What's listed:** the notes stacked together, each with its date, where it came from (shared or imported), a star, context and related people, so the copies can be told apart.
+- **Ticks:** every copy but one is ticked to delete, and the one left is marked **Keep**. That's the one with the most detail: a star, context, related people, line notes, the most exact date, then the oldest.
+- **The ticks can be changed.** Ticking every copy deletes them all, and the confirmation says so.
+- **Not duplicates** hides a group from later checks (`Settings.dupIgnored`, the group's note ids). A link shows them again.
+- **Locked explicit notes** aren't checked while you're locked; it says so and offers **Unlock**.
+
+**Deleting** (`removeDuplicates` in the store):
+- **Confirming:** "Delete 3 notes? They can't be brought back…", then "3 notes deleted".
+- **Nothing is lost:** the kept note picks up anything only the deleted copies had. That's a star, the context, related people, line notes, and a more exact date that fits its own ("2026" becomes "3 Oct 2026 · 19:40"), or any date if it had none.
+
+**Tested:**
+- **The finding,** on sample notes:
+  - "Same words" grouped three copies of a quote, and flagged two people saying the same line.
+  - Short exact copies ("Ok", "ok.") were grouped.
+  - A joke and a quote with the same words weren't.
+  - "Nearly the same" also caught a typo.
+- **The screen, in the web preview (phone size):**
+  - The ticks and Keep pick were right.
+  - Deleting 2 kept the starred copy, and it picked up the exact date, the context and the related person.
+  - "Nearly the same" found the typo.
+  - "Not duplicates" hid a group, and the link brought it back.
+
+**Not tried yet:** on a real phone, and how long "Nearly the same" takes on a very big jar there.
+
+---
+
 ## Tech notes
 
 - **Expo SDK 58.** Check the versioned docs before using any Expo API (see `AGENTS.md`).
@@ -650,7 +793,7 @@ New ideas go here, one line each. They get sorted into the plan before anything 
 
 ### Version 1.6
 
-Agreed 2026-11-22: these six are 1.6. They're all built on `feature/partial-dates` and go in as one pull request. Then the version becomes 1.6.0 and the update goes out, with [UPDATING-TO-1.6.md](UPDATING-TO-1.6.md) for people on 1.5.
+Agreed 2026-11-22: these six are 1.6. They're all built on `feature/partial-dates` and go in as one pull request. Then the version becomes 1.6.0 and the update goes out, with [UPDATING.md](UPDATING.md) for people on 1.5.
 
 1. ~~**[Partial dates](#dates-and-logging)** and a **Now** button in the date picker.~~ → built, see [1.6: Partial dates](#16-partial-dates).
 2. ~~**Copy the party code** to the clipboard from the lobby.~~ → built, see [1.6: Smaller changes](#16-smaller-changes).
@@ -659,17 +802,24 @@ Agreed 2026-11-22: these six are 1.6. They're all built on `feature/partial-date
 5. ~~**[Show only in jars](#the-jar-tab),** the opposite of Hidden from jars.~~ → built, see [1.6: Smaller changes](#16-smaller-changes).
 6. ~~**[Secrets groundwork](#secrets-easter-eggs-badges-and-quests)** and two Easter eggs: "Hello?" (tap the jar 7 times) and "Who's There?" (save a knock-knock joke).~~ → built, see [1.6: Secrets](#16-secrets).
 
-Next after that: the [note viewer](#viewing-notes), [sharing a note as a picture](#sharing-and-social), the [duplicate checker](#people-and-organising), and [Finish the Quote](#party-modes).
+### Version 1.7
 
-From the plan above, nothing has to come first:
+Agreed 2026-11-22, on `feature/1.7`, one pull request at the end. Each one is designed in chat before it's built.
 
-- The untested Share cases ([step 4](#4-share-with-a-friend)) and a party with 3+ phones are tests for the next APK, not code.
-- Handing over hosting can wait (it's in [Later](#later)).
+1. ~~**[Note viewer](#viewing-notes):** read a note without opening the editor, and tap through notes like stories.~~ → built, see [1.7: Note viewer](#17-note-viewer).
+2. ~~**[Share a note as a picture](#sharing-and-social),** from the viewer.~~ → built, see [1.7: Share a note as a picture](#17-share-a-note-as-a-picture).
+3. ~~**[Duplicate checker](#people-and-organising)** in Settings.~~ → built, see [1.7: Find duplicates](#17-find-duplicates).
+
+**Not in 1.7:**
+- **[Finish the Quote](#party-modes)** is for 1.8. Party changes raise `PARTY_VERSION`, so every phone has to update before they can play together. Keeping them in their own release means 1.7 can go out without that.
+- **Handing over hosting** can wait (it's in [Later](#later)).
+- **The untested Share cases** ([step 4](#4-share-with-a-friend)) and a party with 3+ phones are tests for the next APK, not code.
+
+Nothing goes to Expo (no `eas update`, no cloud build). Test builds are `npm run apk` on this PC, installed over USB.
 
 ### Dates and logging
 
 - ~~**Partial dates:** a note dated by year, month, day, or day and time, without making up the missing parts. Picked with a Day · Month · Year switch, plus a Now button.~~ → built, see [1.6: Partial dates](#16-partial-dates).
-- **Tidy old 1 January notes** (optional): list notes dated 1 January with no time, so ones that really only had a year can be marked "year only" (or "month only" for the 1st of a month).
 
 ### The jar tab
 
@@ -682,12 +832,8 @@ From the plan above, nothing has to come first:
 
 ### Viewing notes
 
-- **A note viewer.** Today the jar's **Open** and tapping a note in Explore both go straight to editing; there's no way to just read a note.
-  - **Moving through notes:** tap the right half for the next note and the left half for the previous one, like stories.
-  - **What shows:** the note, who said it and the date.
-  - **Context** stays hidden until you tap **Reveal**.
-  - **Edit** is a button inside the viewer.
-- **Viewer settings:** always show who said it, the context, and the date. Reuse the jar's Show date / Show time settings.
+- ~~**A note viewer,** with Reveal and Reading notes settings.~~ → built, see [1.7: Note viewer](#17-note-viewer).
+- **Ideas for later:** a paper-flip animation between notes, and long-press the note to copy its text.
 
 ### People and organising
 
@@ -696,8 +842,7 @@ From the plan above, nothing has to come first:
 - **Groups of people:** church, family, varsity friends. A person can be in several groups.
   - Filter by group in the jars, Explore, the Party picker and Share. Send a group's notes to a friend.
 - **Collections of notes:** playlists of moments, like "Christmas 2025", "Road trip" or "Best of university". A note can be in several.
-- **Duplicate checker** (Settings): lists the likely duplicates stacked together. Tick the ones to delete, or Cancel. Ends with "2 deleted".
-  - Duplicates are still allowed when sharing, because two people can say the same thing.
+- ~~**Duplicate checker** (Settings).~~ → built, see [1.7: Find duplicates](#17-find-duplicates). Duplicates are still allowed when sharing, because two people can say the same thing.
 - **Better filters everywhere:** Explore's search is good but needs more. A proper filters section with person, group, type, explicit, favourites, date and "everyone except…".
 
 ### Party: adding notes
@@ -723,12 +868,8 @@ Today's game becomes one mode of several.
 
 ### Sharing and social
 
-- **Share a note as a picture,** for WhatsApp statuses and chats.
-  - **Size:** portrait (phone) or square, depending on the note.
-  - **On it:** "People Jars" and the icon at the top, then the date, who said it, and the note, direct or paraphrased.
-  - **How:** probably `react-native-view-shot` with `expo-sharing`. Check the SDK 58 docs.
-  - **Explicit notes can never be shared this way.**
-  - **Unlockable backgrounds** for the picture can be secret rewards.
+- ~~**Share a note as a picture,** for WhatsApp statuses and chats.~~ → built, see [1.7: Share a note as a picture](#17-share-a-note-as-a-picture).
+  - **Still to come:** unlockable backgrounds for the picture, as secret rewards.
 
 ### Recaps and looking back
 

@@ -6,6 +6,7 @@ import { compareSaid, saidFromMs } from './said';
 import { loadAll, saveEntries, savePeople, saveSettings } from './db';
 import { UNLOCK_AT } from './jars';
 import { isLockable, mapPeople, normalizeEntry } from './model';
+import type { DuplicatePlan } from './duplicates';
 import { isMark, makeMark, mergeMarks, readMarks } from './secrets';
 import { personColors } from './theme';
 import { DEFAULT_SETTINGS, Entry, EntryDraft, EntryType, Person, QuoteLine, Settings } from './types';
@@ -46,6 +47,7 @@ function readSettings(raw: string | null): Settings {
   if (!Array.isArray(s.jarHidden)) s.jarHidden = [];
   if (!Array.isArray(s.jarOnly)) s.jarOnly = [];
   s.marks = Array.isArray(s.marks) ? s.marks.filter(isMark) : [];
+  if (!Array.isArray(s.dupIgnored)) s.dupIgnored = [];
   if (typeof s.phoneId !== 'string') s.phoneId = '';
   s.friends = Array.isArray(s.friends)
     ? s.friends.filter((f) => f && typeof f.phoneId === 'string' && typeof f.personId === 'string')
@@ -207,6 +209,12 @@ export interface ActionsValue {
   addEntries: (entries: Entry[], newPeople?: Person[]) => void;
   updateEntry: (id: string, draft: EntryDraft) => void;
   deleteEntry: (id: string) => void;
+  /**
+   * Deletes duplicates. The note kept in each group picks up a star, context,
+   * line notes, related people and a more exact date that only the deleted copies had.
+   * Returns how many were deleted.
+   */
+  removeDuplicates: (plans: DuplicatePlan[]) => number;
   toggleStar: (id: string) => void;
 
   setPasscode: (pin: string) => Promise<void>;
@@ -483,6 +491,40 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [setEntries],
   );
 
+  const removeDuplicates = useCallback(
+    (plans: DuplicatePlan[]) => {
+      const byId = new Map(entriesRef.current.map((e) => [e.id, e]));
+      const gone = new Set<string>();
+      const kept = new Map<string, Entry>();
+      for (const plan of plans) {
+        const removed = plan.remove.map((id) => byId.get(id)).filter((e): e is Entry => !!e);
+        removed.forEach((e) => gone.add(e.id));
+        const keep = plan.keep ? byId.get(plan.keep) : undefined;
+        if (!keep || !removed.length) continue;
+        // Nothing worth having is lost: whatever only the deleted copies had moves to the one kept.
+        const related = [...keep.related];
+        for (const e of removed) for (const r of e.related) if (!related.some((x) => x.id === r.id)) related.push(r);
+        const lines = keep.lines.map((l, i) => {
+          if (l.note?.trim()) return l;
+          const note = removed.find((e) => e.lines.length === keep.lines.length && e.lines[i]?.note?.trim())?.lines[i].note;
+          return note ? { ...l, note } : l;
+        });
+        const context =
+          keep.context.trim() || keep.type === 'fact' ? keep.context : (removed.find((e) => e.context.trim())?.context ?? '');
+        // A more exact date that fits the kept one ('2026' → '2026-10-03T19:40'), or any date if it had none.
+        let said = keep.said;
+        for (const e of removed) {
+          if (e.said && (said == null || (e.said.startsWith(said) && e.said.length > said.length))) said = e.said;
+        }
+        kept.set(keep.id, { ...keep, starred: keep.starred || removed.some((e) => e.starred), context, related, lines, said });
+      }
+      if (!gone.size) return 0;
+      setEntries(entriesRef.current.filter((e) => !gone.has(e.id)).map((e) => kept.get(e.id) ?? e));
+      return gone.size;
+    },
+    [setEntries],
+  );
+
   const toggleStar = useCallback(
     (id: string) => {
       setEntries(entriesRef.current.map((e) => (e.id === id ? { ...e, starred: !e.starred } : e)));
@@ -678,6 +720,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       addEntries,
       updateEntry,
       deleteEntry,
+      removeDuplicates,
       toggleStar,
       setPasscode,
       checkPasscode,
@@ -702,6 +745,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       addEntries,
       updateEntry,
       deleteEntry,
+      removeDuplicates,
       toggleStar,
       setPasscode,
       checkPasscode,
