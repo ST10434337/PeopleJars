@@ -8,7 +8,8 @@ import type { Entry } from '@/lib/types';
 /**
  * The reader's word hider: every word of the note is a chip; tap to hide it
  * (it turns into ••••), tap again to show it. Names on quote lines are chips
- * too, except the answer's, which are always hidden.
+ * too, except (in Who Said That?) the answer's, which are always hidden.
+ * `finish`: Finish the Quote, where nobody's name has to be hidden.
  */
 export function WordPicker({
   note,
@@ -17,6 +18,7 @@ export function WordPicker({
   answer,
   askLineId,
   nameOf,
+  finish,
 }: {
   note: Entry;
   masks: Set<string>;
@@ -24,6 +26,7 @@ export function WordPicker({
   answer: string;
   askLineId: string | null;
   nameOf: (sessionId: string) => string;
+  finish?: boolean;
 }) {
   const words = (text: string, field: string) =>
     tokenize(text)
@@ -54,7 +57,7 @@ export function WordPicker({
         </View>
       ) : null}
       {note.lines.map((l) => {
-        const isAnswerLine = note.type === 'quote' && (l.personId === answer || l.id === askLineId);
+        const isAnswerLine = !finish && note.type === 'quote' && (l.personId === answer || l.id === askLineId);
         const whoKey = `w:${l.id}`;
         return (
           <View key={l.id} style={styles.block}>

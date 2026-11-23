@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { NoteBody } from '@/components/EntryCard';
+import { Answering, FinishReveal, Judge, PrepareFinish, WaitingForJudge } from '@/components/party/FinishKit';
 import { GuessList, Leaderboard, PartyBanner, PlayerDots, QuestionCard } from '@/components/party/PartyKit';
 import { WordPicker } from '@/components/party/WordPicker';
 import { Avatar, Button, Card, EmptyState, Segmented } from '@/components/ui';
@@ -98,6 +99,9 @@ function Game({ party, view, me }: { party: PartySession; view: PartyView; me: s
   const act = (a: Parameters<PartySession['act']>[1]) => party.act(me, a).catch(() => {});
   const t = view.turn;
   if (!t) return null;
+  const finish = view.settings.mode === 'finish';
+  /** Keyed by the note, so each note starts with fresh choices, countdowns and answers. */
+  const noteKey = `${t.turn}:${t.note}:${view.history.length}`;
 
   // ---------------------------------------------------------------- reader
   if (t.iAmReader) {
@@ -107,7 +111,10 @@ function Game({ party, view, me }: { party: PartySession; view: PartyView; me: s
           <Ionicons name="hand-left-outline" size={36} color={colors.accent} />
           <Text style={styles.big}>Your turn to read</Text>
           <Text style={styles.sub}>
-            You’ll see who said it, hide anything that gives it away, then read it out. {view.poolLeft} {view.poolLeft === 1 ? 'note' : 'notes'} left.
+            {finish
+              ? 'Hide part of the note, read the rest out, then pick the best answer.'
+              : 'You’ll see who said it, hide anything that gives it away, then read it out.'}{' '}
+            {view.poolLeft} {view.poolLeft === 1 ? 'note' : 'notes'} left.
           </Text>
           <Button label="Draw a note" icon="shuffle" onPress={() => act({ t: 'draw' })} />
         </Card>
@@ -115,33 +122,41 @@ function Game({ party, view, me }: { party: PartySession; view: PartyView; me: s
     }
     if (view.stage === 'preparing' && view.draft) {
       // Keyed by the note, so a fresh note starts with fresh choices.
-      return <Prepare key={`${view.history.length}:${view.poolLeft}:${view.draft.note.id}`} view={view} onAct={act} />;
+      const key = `${view.history.length}:${view.poolLeft}:${view.draft.note.id}`;
+      return finish ? <PrepareFinish key={key} view={view} onAct={act} /> : <Prepare key={key} view={view} onAct={act} />;
     }
     if (view.stage === 'guessing' && view.question) {
       return (
         <View style={{ gap: space.md }}>
-          <Text style={styles.callout}>Read it out loud!</Text>
+          <Text style={styles.callout}>{finish ? 'Read it out loud, saying “blank” for the gaps!' : 'Read it out loud!'}</Text>
           <QuestionCard q={view.question} large />
           <Card style={{ gap: space.sm }}>
             <Text style={styles.progress}>
-              {view.guessed} of {view.guessers} guessed
+              {view.guessed} of {view.guessers} {finish ? 'answered' : 'guessed'}
             </Text>
             {view.choosing.length ? (
               <Text style={styles.sub}>
-                {view.choosing.join(', ')} {view.choosing.length === 1 ? 'is' : 'are'} still choosing
+                {view.choosing.join(', ')} {view.choosing.length === 1 ? 'is' : 'are'} still {finish ? 'deciding' : 'choosing'}
               </Text>
             ) : null}
             {view.waitingFor.length ? <Text style={styles.sub}>Waiting for {view.waitingFor.join(', ')}</Text> : null}
-            <Button label="Reveal now" variant="ghost" icon="eye-outline" onPress={() => act({ t: 'reveal' })} />
+            {finish ? (
+              <Button label="Judge the answers now" variant="ghost" icon="ribbon-outline" onPress={() => act({ t: 'closeAnswers' })} />
+            ) : (
+              <Button label="Reveal now" variant="ghost" icon="eye-outline" onPress={() => act({ t: 'reveal' })} />
+            )}
           </Card>
         </View>
       );
+    }
+    if (view.stage === 'judging' && view.judging) {
+      return <Judge key={noteKey} view={view} act={act} />;
     }
     if (view.stage === 'revealed' && view.reveal) {
       const last = t.turn === t.turns && t.note === t.of;
       return (
         <View style={{ gap: space.md }}>
-          <RevealCard view={view} />
+          {view.reveal.finish ? <FinishReveal view={view} /> : <RevealCard view={view} />}
           <Button label={last || view.poolLeft === 0 ? 'See the final scores' : 'Next'} icon="arrow-forward" onPress={() => act({ t: 'next' })} />
         </View>
       );
@@ -158,20 +173,25 @@ function Game({ party, view, me }: { party: PartySession; view: PartyView; me: s
         <Text style={styles.sub}>
           {view.players.find((p) => p.id === t.readerId)?.away
             ? `${t.readerName}’s phone dropped out. If it doesn’t come back in about 30 seconds, the next person reads.`
-            : 'Get ready to guess who said it.'}
+            : finish
+              ? 'Get ready to finish the quote.'
+              : 'Get ready to guess who said it.'}
         </Text>
       </Card>
     );
   }
   if (view.stage === 'guessing' && view.question) {
     // Keyed by the note, so each question starts with a fresh countdown.
-    return <Guessing key={`${t.turn}:${t.note}:${view.history.length}`} view={view} me={me} act={act} />;
+    return finish ? <Answering key={noteKey} view={view} act={act} /> : <Guessing key={noteKey} view={view} me={me} act={act} />;
+  }
+  if (view.stage === 'judging') {
+    return <WaitingForJudge view={view} />;
   }
   if (view.stage === 'revealed' && view.reveal) {
     const readerAway = !!view.players.find((p) => p.id === t.readerId)?.away;
     return (
       <View style={{ gap: space.md }}>
-        <RevealCard view={view} />
+        {view.reveal.finish ? <FinishReveal view={view} /> : <RevealCard view={view} />}
         {readerAway && view.isHost ? (
           <Button label={`Carry on for ${t.readerName}`} icon="arrow-forward" onPress={() => act({ t: 'next' })} />
         ) : (
@@ -425,11 +445,37 @@ function History({ view }: { view: PartyView }) {
               <Ionicons name={h.right ? 'checkmark-circle' : 'close-circle'} size={20} color={h.right ? colors.good : colors.explicit} />
             )}
           </View>
-          <NoteBody note={h.note as Entry} resolve={resolve} revealed />
-          <Text style={styles.sub}>
-            Answer: {h.answer.name}
-            {h.right === null ? ' · you read this one' : h.myGuess ? ` · you guessed ${h.myGuess.name}` : ' · you didn’t guess'}
-          </Text>
+          {h.finish ? (
+            <>
+              <QuestionCard q={h.finish.question} fills={h.finish.real} tone="real" bare />
+              {h.finish.mine ? (
+                <View style={{ gap: 4 }}>
+                  <Text style={styles.kicker}>YOUR ANSWER</Text>
+                  <QuestionCard q={h.finish.question} fills={h.finish.mine} tone={h.finish.best ? 'best' : h.finish.close ? 'close' : 'plain'} bare />
+                </View>
+              ) : null}
+              <Text style={styles.sub}>
+                {h.right === null
+                  ? 'You read this one'
+                  : h.finish.best
+                    ? 'Your answer was the best'
+                    : h.finish.close
+                      ? 'Your answer was very close'
+                      : h.finish.mine
+                        ? 'Not picked'
+                        : 'You didn’t answer'}
+                {h.finish.bestName && !h.finish.best ? ` · best: ${h.finish.bestName}` : ''}
+              </Text>
+            </>
+          ) : (
+            <>
+              <NoteBody note={h.note as Entry} resolve={resolve} revealed />
+              <Text style={styles.sub}>
+                Answer: {h.answer.name}
+                {h.right === null ? ' · you read this one' : h.myGuess ? ` · you guessed ${h.myGuess.name}` : ' · you didn’t guess'}
+              </Text>
+            </>
+          )}
         </Card>
       ))}
     </View>

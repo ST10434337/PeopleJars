@@ -24,8 +24,9 @@ export const PARTY_TAG = 'party:';
  * "update" message instead of breaking mid-game.
  * 1: first version. 2: heartbeat pings, and guesses that lock after a countdown.
  * 3: notes' dates keep only what is known (`said` instead of `saidAt` + `hasTime`), 1.6.
+ * 4: game modes (Finish the Quote: answers, judging, a mode setting), 1.8.
  */
-export const PARTY_VERSION = 3;
+export const PARTY_VERSION = 4;
 
 /** Pings go out this often; a phone not heard from for HEARTBEAT_TIMEOUT_MS counts as gone. */
 export const HEARTBEAT_MS = 4_000;

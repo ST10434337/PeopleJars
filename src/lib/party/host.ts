@@ -13,6 +13,8 @@ import { BOT_NAMES, botContribution } from './bots';
 import { openPartyDb, PartyDb } from './db';
 import type {
   Contribution,
+  FinishAnswer,
+  FinishRound,
   GuessOption,
   NotHere,
   PartyAction,
@@ -22,8 +24,8 @@ import type {
   Player,
   PoolNote,
 } from './types';
-import { DEFAULT_PARTY_SETTINGS, MAX_PLAYERS, MIN_PLAYERS } from './types';
-import { answerOf, autoMasks, defaultAskLine, isAskable, maskQuestion } from './words';
+import { DEFAULT_PARTY_SETTINGS, MAX_ANSWER, MAX_PLAYERS, MIN_PLAYERS } from './types';
+import { answerOf, autoMasks, defaultAskLine, finishDefaultMasks, isAskable, maskFinish, maskQuestion } from './words';
 
 /** What party.db keeps so a host can resume after the app closes. */
 export interface Snapshot {
@@ -48,6 +50,20 @@ let counter = 0;
 const newId = (prefix: string) => `${prefix}${Date.now().toString(36)}${(counter++).toString(36)}`;
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, Math.round(v)));
 const sixDigits = () => String(Math.floor(Math.random() * 1_000_000)).padStart(6, '0');
+
+/** Silly endings for pretend players in Finish the Quote. */
+const BOT_ENDINGS = [
+  'a llama',
+  'the free Wi-Fi',
+  'snacks, obviously',
+  'my mother-in-law',
+  'absolutely nothing',
+  'a very small horse',
+  'tomato sauce',
+  'the group chat',
+  'that one Tuesday',
+  'Uncle Peter’s braai tongs',
+];
 
 function shuffle<T>(items: T[]): T[] {
   const a = [...items];
@@ -161,6 +177,11 @@ export class PartyHost {
     if (h.state.phase === 'playing' && reader?.away && (h.state.stage === 'draw' || h.state.stage === 'preparing')) {
       h.passTurnLater(reader.id);
     }
+    // Finish the Quote: a reader who isn't back can't judge, so everyone sees the real ending instead.
+    if (h.state.phase === 'playing' && reader?.away && h.state.stage === 'judging') {
+      h.revealNow();
+      h.changed();
+    }
     return h;
   }
 
@@ -245,6 +266,18 @@ export class PartyHost {
 
   private allNames(extra: Record<string, string>): string[] {
     return [...this.state.players.map((p) => p.name), ...this.state.notHere.map((x) => x.name), ...Object.values(extra)];
+  }
+
+  /** Finish the Quote or Who Said That? (games saved before 1.8 have no mode). */
+  private get finishMode(): boolean {
+    return this.state.settings.mode === 'finish';
+  }
+
+  /** Has this player answered (Finish the Quote) or guessed (Who Said That?) this note? */
+  private hasAnswered(playerId: string): boolean {
+    const q = this.state.question;
+    if (!q) return false;
+    return q.finish ? !!q.finish.answers[playerId] : !!q.guesses[playerId];
   }
 
   private reader(): Player | undefined {
@@ -362,10 +395,10 @@ export class PartyHost {
       const q = s.question;
       if (reader?.id === id && (s.stage === 'draw' || s.stage === 'preparing')) {
         this.passTurnLater(id);
-      } else if (reader?.id === id && s.stage === 'guessing') {
-        this.revealNow(); // everyone sees the answer; the host carries on from there
+      } else if (reader?.id === id && (s.stage === 'guessing' || s.stage === 'judging')) {
+        this.revealNow(); // everyone sees the answer (no picks in Finish the Quote); the host carries on from there
       } else if (q && s.stage === 'guessing' && this.allGuessed()) {
-        this.revealNow();
+        this.afterAnswers();
       }
     }
     this.changed();
@@ -394,14 +427,33 @@ export class PartyHost {
     });
   }
 
-  /** Everyone who should guess (not the reader, not away) has, and their guess is locked. */
+  /** Everyone who should guess or answer (not the reader, not away) has, and it's locked. */
   private allGuessed(): boolean {
     const q = this.state.question;
     const reader = this.reader();
     if (!q) return false;
     return this.state.players
       .filter((p) => p.id !== reader?.id && !p.away)
-      .every((p) => q.guesses[p.id] && q.locked?.[p.id]);
+      .every((p) => this.hasAnswered(p.id) && q.locked?.[p.id]);
+  }
+
+  /** Everyone's in: reveal (Who Said That?) or start judging (Finish the Quote). */
+  private afterAnswers() {
+    if (this.state.question?.finish) this.toJudging();
+    else this.revealNow();
+  }
+
+  /** Finish the Quote: the reader picks from the answers, shown without names in a random order. */
+  private toJudging() {
+    const s = this.state;
+    const fin = s.question?.finish;
+    if (!fin) return;
+    fin.order = shuffle(Object.keys(fin.answers));
+    if (!fin.order.length) {
+      this.revealNow(); // nobody answered: straight to the real ending
+      return;
+    }
+    s.stage = 'judging';
   }
 
   /**
@@ -414,9 +466,9 @@ export class PartyHost {
       this.enqueue(async () => {
         const q = this.state.question;
         if (!q || q.poolId !== poolId || this.state.stage !== 'guessing') return;
-        if (q.changedAt?.[playerId] !== changedAt || !q.guesses[playerId] || q.locked?.[playerId]) return;
+        if (q.changedAt?.[playerId] !== changedAt || !this.hasAnswered(playerId) || q.locked?.[playerId]) return;
         q.locked = { ...q.locked, [playerId]: true };
-        if (this.allGuessed()) this.revealNow();
+        if (this.allGuessed()) this.afterAnswers();
         this.changed();
       }).catch(() => {});
     });
@@ -526,6 +578,7 @@ export class PartyHost {
         if (!isHost || s.phase !== 'lobby') return;
         const next: PartySettings = { ...s.settings, ...a.settings };
         s.settings = {
+          mode: next.mode === 'finish' ? 'finish' : 'who',
           perRound: clamp(next.perRound, 1, 5),
           laps: clamp(next.laps, 1, 3),
           allowExplicit: !!next.allowExplicit,
@@ -595,7 +648,8 @@ export class PartyHost {
           localNames: pick.localNames,
           askLineId,
           answer,
-          masks: autoMasks(pick.note, this.allNames(pick.localNames)),
+          // Finish the Quote starts with the end hidden; Who Said That? with names that would give it away.
+          masks: this.finishMode ? finishDefaultMasks(pick.note) : autoMasks(pick.note, this.allNames(pick.localNames)),
           guesses: {},
         };
         s.stage = 'preparing';
@@ -615,9 +669,16 @@ export class PartyHost {
         const askLineId = ask ?? q.askLineId;
         const answer = answerOf(q.note, askLineId);
         if (!answer) return;
+        const masks = Array.isArray(a.masks) ? a.masks.filter((k) => typeof k === 'string').slice(0, 2000) : q.masks;
+        if (this.finishMode) {
+          const showContext = a.showContext !== false;
+          const { real } = maskFinish(q.note, masks, showContext, this.nameOf);
+          if (!real.length) return; // nothing hidden, nothing to finish
+          q.finish = { showContext, real, answers: {}, order: [], best: null, close: [] };
+        }
         q.askLineId = askLineId;
         q.answer = answer;
-        q.masks = Array.isArray(a.masks) ? a.masks.filter((k) => typeof k === 'string').slice(0, 2000) : q.masks;
+        q.masks = masks;
         q.guesses = {};
         q.locked = {};
         q.changedAt = {};
@@ -625,9 +686,55 @@ export class PartyHost {
         s.stage = 'guessing';
         break;
       }
+      case 'answer': {
+        const q = s.question;
+        const fin = q?.finish;
+        if (!q || !fin || s.stage !== 'guessing' || isReader || q.locked?.[playerId]) return;
+        if (!Array.isArray(a.texts)) return;
+        const texts = fin.real.map((_r, i) => String(a.texts[i] ?? '').trim().slice(0, MAX_ANSWER));
+        if (texts.some((t) => !t)) return; // every blank needs filling
+        // Changeable until locked, exactly like a guess: the phone's countdown (or this host's auto-lock) ends it.
+        const now = Date.now();
+        fin.answers = { ...fin.answers, [playerId]: texts };
+        q.changedAt = { ...q.changedAt, [playerId]: now };
+        if (a.lock) q.locked = { ...q.locked, [playerId]: true };
+        else this.autoLockLater(q.poolId, playerId, now);
+        if (this.allGuessed()) this.afterAnswers();
+        break;
+      }
+      case 'lockAnswer': {
+        const q = s.question;
+        if (!q?.finish || s.stage !== 'guessing' || !q.finish.answers[playerId] || q.locked?.[playerId]) return;
+        q.locked = { ...q.locked, [playerId]: true };
+        if (this.allGuessed()) this.afterAnswers();
+        break;
+      }
+      case 'unanswer': {
+        const q = s.question;
+        if (!q?.finish || s.stage !== 'guessing' || !q.finish.answers[playerId] || q.locked?.[playerId]) return;
+        const { [playerId]: _taken, ...rest } = q.finish.answers;
+        q.finish.answers = rest;
+        break;
+      }
+      case 'closeAnswers': {
+        if (!canRead || s.stage !== 'guessing' || !s.question?.finish) return;
+        this.toJudging();
+        break;
+      }
+      case 'judge': {
+        const fin = s.question?.finish;
+        if (!canRead || s.stage !== 'judging' || !fin) return;
+        const at = (i: unknown) => (typeof i === 'number' && Number.isInteger(i) ? fin.order[i] : undefined);
+        const best = at(a.best) ?? null;
+        const close = Array.isArray(a.close) ? [...new Set(a.close.map(at).filter((id): id is string => !!id && id !== best))] : [];
+        fin.best = best;
+        fin.close = close;
+        this.revealNow();
+        break;
+      }
       case 'guess': {
         const q = s.question;
-        if (!q || s.stage !== 'guessing' || isReader || q.locked?.[playerId]) return;
+        if (!q || q.finish || s.stage !== 'guessing' || isReader || q.locked?.[playerId]) return;
         const valid = this.player(a.personId) || s.notHere.some((x) => x.id === a.personId);
         if (!valid) return;
         // Changeable until locked: the phone's 3-second countdown (or this host's auto-lock) ends it.
@@ -641,7 +748,7 @@ export class PartyHost {
       }
       case 'lockGuess': {
         const q = s.question;
-        if (!q || s.stage !== 'guessing' || !q.guesses[playerId] || q.locked?.[playerId]) return;
+        if (!q || q.finish || s.stage !== 'guessing' || !q.guesses[playerId] || q.locked?.[playerId]) return;
         q.locked = { ...q.locked, [playerId]: true };
         if (this.allGuessed()) this.revealNow();
         break;
@@ -655,7 +762,7 @@ export class PartyHost {
       }
       case 'reveal': {
         if (!canRead || s.stage !== 'guessing') return;
-        this.revealNow();
+        this.afterAnswers(); // Finish the Quote goes to judging first
         break;
       }
       case 'next': {
@@ -709,7 +816,14 @@ export class PartyHost {
     const q = s.question;
     const reader = this.reader();
     if (!q || !reader) return;
-    s.players = s.players.map((p) => (q.guesses[p.id] === q.answer ? { ...p, score: p.score + 1 } : p));
+    const fin = q.finish;
+    if (fin) {
+      // A point for the best answer, and one for each that was very close.
+      const scored = new Set([...(fin.best ? [fin.best] : []), ...fin.close]);
+      s.players = s.players.map((p) => (scored.has(p.id) ? { ...p, score: p.score + 1 } : p));
+    } else {
+      s.players = s.players.map((p) => (q.guesses[p.id] === q.answer ? { ...p, score: p.score + 1 } : p));
+    }
     s.history = [
       ...s.history,
       {
@@ -721,6 +835,7 @@ export class PartyHost {
         contributor: q.contributor,
         localNames: q.localNames,
         guesses: q.guesses,
+        ...(fin ? { finish: { ...fin, question: maskFinish(q.note, q.masks, fin.showContext, this.nameOf).question } } : {}),
       },
     ];
     s.stage = 'revealed';
@@ -774,14 +889,33 @@ export class PartyHost {
       if (s.stage === 'preparing' && s.question) {
         const q = s.question;
         this.later(`lock:${q.poolId}`, 2000, () =>
-          this.act(reader.id, { t: 'lockIn', askLineId: q.askLineId, masks: q.masks }).catch(() => {}),
+          this.act(reader.id, { t: 'lockIn', askLineId: q.askLineId, masks: q.masks, showContext: true }).catch(() => {}),
         );
+      }
+      // Finish the Quote: a pretend reader picks a random best, and now and then one that was close.
+      if (s.stage === 'judging' && s.question?.finish) {
+        const n = s.question.finish.order.length;
+        this.later(`judge:${s.question.poolId}`, 2500, () => {
+          const best = Math.floor(Math.random() * n);
+          const close = n > 1 && Math.random() < 0.5 ? [(best + 1) % n] : [];
+          this.act(reader.id, { t: 'judge', best, close }).catch(() => {});
+        });
       }
       // Long enough to read the reveal (and laugh) before a pretend reader moves on.
       if (s.stage === 'revealed') this.later(`next:${step}`, 7000, () => this.act(reader.id, { t: 'next' }).catch(() => {}));
     }
 
-    if (s.stage === 'guessing' && s.question) {
+    if (s.stage === 'guessing' && s.question?.finish) {
+      const q = s.question;
+      const fin = s.question.finish;
+      for (const bot of bots) {
+        if (bot.id === reader?.id || fin.answers[bot.id]) continue;
+        this.later(`answer:${q.poolId}:${bot.id}`, 2000 + Math.random() * 4000, () => {
+          const texts = fin.real.map(() => BOT_ENDINGS[Math.floor(Math.random() * BOT_ENDINGS.length)]);
+          this.act(bot.id, { t: 'answer', texts, lock: true }).catch(() => {});
+        });
+      }
+    } else if (s.stage === 'guessing' && s.question) {
       const q = s.question;
       const options = [...s.players.map((p) => p.id), ...s.notHere.map((x) => x.id)];
       for (const bot of bots) {
@@ -818,7 +952,21 @@ export class PartyHost {
     ];
     const mentioned = new Set([...this.refs.values()].flatMap((set) => [...set]));
     const guessers = reader ? s.players.filter((p) => p.id !== reader.id && !p.away) : [];
-    const showQuestion = q && (s.stage === 'guessing' || s.stage === 'revealed');
+    const showQuestion = q && (s.stage === 'guessing' || s.stage === 'judging' || s.stage === 'revealed');
+    const fin = q?.finish;
+    const has = (id: string) => this.hasAnswered(id);
+    const finishAnswers = (f: FinishRound): FinishAnswer[] =>
+      // Best first, then the close ones, then the rest in judging order.
+      [...f.order]
+        .sort((a, b) => Number(b === f.best) - Number(a === f.best) || Number(f.close.includes(b)) - Number(f.close.includes(a)))
+        .map((id) => ({
+          name: this.player(id)?.name ?? 'Someone',
+          color: this.player(id)?.color ?? personColors[0],
+          texts: f.answers[id] ?? [],
+          best: id === f.best,
+          close: f.close.includes(id),
+          mine: id === me,
+        }));
 
     return {
       me,
@@ -859,13 +1007,22 @@ export class PartyHost {
               masks: q.masks,
             }
           : null,
-      question: showQuestion ? maskQuestion(q.note, q.askLineId, q.answer, q.masks, this.nameOf) : null,
+      question: showQuestion
+        ? fin
+          ? maskFinish(q.note, q.masks, fin.showContext, this.nameOf).question
+          : maskQuestion(q.note, q.askLineId, q.answer, q.masks, this.nameOf)
+        : null,
       myGuess: q?.guesses[me] ? this.option(q.guesses[me]) : null,
-      guessed: q ? guessers.filter((p) => q.guesses[p.id]).length : 0,
+      guessed: q ? guessers.filter((p) => has(p.id)).length : 0,
       myGuessLocked: !!q?.locked?.[me],
-      choosing: q && s.stage === 'guessing' ? guessers.filter((p) => q.guesses[p.id] && !q.locked?.[p.id]).map((p) => p.name) : [],
+      choosing: q && s.stage === 'guessing' ? guessers.filter((p) => has(p.id) && !q.locked?.[p.id]).map((p) => p.name) : [],
       guessers: guessers.length,
-      waitingFor: q && s.stage === 'guessing' ? guessers.filter((p) => !q.guesses[p.id]).map((p) => p.name) : [],
+      waitingFor: q && s.stage === 'guessing' ? guessers.filter((p) => !has(p.id)).map((p) => p.name) : [],
+      myAnswer: fin?.answers[me] ?? null,
+      judging:
+        iAmReader && fin && s.stage === 'judging'
+          ? { answers: fin.order.map((id, index) => ({ index, texts: fin.answers[id] ?? [] })), real: fin.real }
+          : null,
       reveal:
         q && s.stage === 'revealed'
           ? {
@@ -875,6 +1032,7 @@ export class PartyHost {
               rightNames: s.players.filter((p) => q.guesses[p.id] === q.answer).map((p) => p.name),
               myGuess: q.guesses[me] ? this.option(q.guesses[me]) : null,
               contributorName: this.player(q.contributor)?.name ?? 'Someone',
+              ...(fin ? { finish: { real: fin.real, answers: finishAnswers(fin) } } : {}),
             }
           : null,
       history: s.history.map((h) => ({
@@ -884,7 +1042,25 @@ export class PartyHost {
         askLineId: h.askLineId,
         answer: this.option(h.answer),
         myGuess: h.guesses[me] ? this.option(h.guesses[me]) : null,
-        right: h.readerId === me ? null : h.guesses[me] === h.answer,
+        right: h.finish
+          ? h.readerId === me
+            ? null
+            : h.finish.best === me || h.finish.close.includes(me)
+          : h.readerId === me
+            ? null
+            : h.guesses[me] === h.answer,
+        ...(h.finish
+          ? {
+              finish: {
+                question: h.finish.question,
+                real: h.finish.real,
+                mine: h.finish.answers[me] ?? null,
+                best: h.finish.best === me,
+                close: h.finish.close.includes(me),
+                bestName: h.finish.best ? (this.player(h.finish.best)?.name ?? 'Someone') : null,
+              },
+            }
+          : {}),
       })),
       poolLeft: s.poolLeft,
       myPicks: this.lastPicks(me),

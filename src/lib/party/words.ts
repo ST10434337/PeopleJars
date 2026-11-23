@@ -136,3 +136,127 @@ export const QUESTION_TITLE: Record<Entry['type'], string> = {
   joke: 'Who told this joke?',
   fact: 'Who is this about?',
 };
+
+// ---------------------------------------------------------------------------
+// Finish the Quote
+// ---------------------------------------------------------------------------
+
+/** A blank to fill in Finish the Quote, as it appears in a text: [[1]], [[2]]… */
+export const blankMark = (n: number) => `[[${n}]]`;
+export const BLANK_MARK = /\[\[(\d+)\]\]/g;
+
+/**
+ * Hides words as fill-in blanks: each run of hidden words (with the spaces and
+ * punctuation inside it) becomes one blank, so its length gives nothing away.
+ * Punctuation just before or after a run stays. Returns the text with [[n]] marks
+ * and what each blank really said.
+ */
+function blankRuns(text: string, field: string, masks: Set<string>, first: number): { text: string; real: string[] } {
+  let out = '';
+  const real: string[] = [];
+  let run: string | null = null;
+  let pendingAfter = '';
+  let between = '';
+  const endRun = () => {
+    if (run == null) return;
+    real.push(run);
+    out += pendingAfter + between;
+    run = null;
+    pendingAfter = '';
+    between = '';
+  };
+  for (const t of tokenize(text)) {
+    if (t.index == null) {
+      if (run != null) between += t.raw;
+      else out += t.raw;
+      continue;
+    }
+    if (masks.has(`${field}:${t.index}`)) {
+      if (run == null) {
+        out += t.before + blankMark(first + real.length);
+        run = t.core;
+      } else {
+        run += pendingAfter + between + t.before + t.core;
+      }
+      pendingAfter = t.after;
+      between = '';
+    } else {
+      endRun();
+      out += t.raw;
+    }
+  }
+  endRun();
+  return { text: out, real };
+}
+
+/**
+ * What players see in Finish the Quote: everyone's name shows (it helps to finish
+ * it in their voice) unless the reader hid it, and the context and line notes only
+ * if the reader chose to show them. Returns the question and the real words.
+ */
+export function maskFinish(
+  note: Entry,
+  maskKeys: string[],
+  showContext: boolean,
+  nameOf: (sessionId: string) => string,
+): { question: MaskedQuestion; real: string[] } {
+  const masks = new Set(maskKeys);
+  const real: string[] = [];
+  const blank = (text: string, field: string) => {
+    const r = blankRuns(text, field, masks, real.length + 1);
+    real.push(...r.real);
+    return r.text;
+  };
+  const context = showContext && note.context ? blank(note.context, 'c') : '';
+  const lines = note.lines.map((l) => {
+    const text = blank(l.text, `t:${l.id}`);
+    const lineNote = showContext && l.note ? blank(l.note, `n:${l.id}`) : undefined;
+    return {
+      id: l.id,
+      who: note.type === 'quote' && l.personId && !masks.has(`w:${l.id}`) ? nameOf(l.personId) : null,
+      asked: false,
+      character: note.type === 'joke' ? l.character : undefined,
+      text,
+      note: lineNote,
+      kind: l.kind,
+    };
+  });
+  return {
+    // The punchline isn't kept back behind a tap here: it's usually what's blanked.
+    question: {
+      type: note.type,
+      context,
+      punchline: -1,
+      explicit: note.explicit,
+      lines,
+      blanks: real.length,
+      about: note.type !== 'quote' && note.ownerId ? nameOf(note.ownerId) : null,
+    },
+    real,
+  };
+}
+
+/**
+ * Where Finish the Quote starts the hiding: a joke's punchline, otherwise the end of
+ * the last line (the last 40% of its words, at least one, and never the whole line
+ * unless it's one word). The reader can change it.
+ */
+export function finishDefaultMasks(note: Entry): string[] {
+  const keysOf = (lineId: string, text: string) =>
+    tokenize(text)
+      .filter((t) => t.index != null)
+      .map((t) => `t:${lineId}:${t.index}`);
+  const punch = punchlineIndex(note);
+  if (note.type === 'joke' && punch >= 0) return note.lines.slice(punch).flatMap((l) => keysOf(l.id, l.text));
+  const last = [...note.lines].reverse().find((l) => l.text.trim());
+  if (!last) return [];
+  const keys = keysOf(last.id, last.text);
+  if (keys.length <= 1) return keys;
+  const hide = Math.min(keys.length - 1, Math.max(1, Math.ceil(keys.length * 0.4)));
+  return keys.slice(keys.length - hide);
+}
+
+/** Every blank filled in: the real words, or a player's answer. */
+export function fillBlanks(text: string, fills: string[]): string {
+  return text.replace(BLANK_MARK, (_m, n: string) => fills[Number(n) - 1] ?? '…');
+}

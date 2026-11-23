@@ -18,7 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 
 import { endParty, PartySession } from '@/lib/party/session';
-import { BLANK, QUESTION_TITLE } from '@/lib/party/words';
+import { BLANK, BLANK_MARK, QUESTION_TITLE } from '@/lib/party/words';
 import type { GuessOption, MaskedQuestion, Player } from '@/lib/party/types';
 import { colors, radius, space } from '@/lib/theme';
 
@@ -36,25 +36,91 @@ export function Tag({ label, tone = 'plain' }: { label: string; tone?: 'plain' |
   );
 }
 
-/** Hidden words, drawn so they stand out from the real ones. */
-function Blanked({ text, style }: { text: string; style?: StyleProp<TextStyle> }) {
-  const parts = text.split(BLANK);
+/** Colours for filled-in blanks: the real words, the best answer, a very close one, any other answer. */
+export const FILL = {
+  real: { color: colors.paraphrase, bg: colors.paraphraseSoft },
+  best: { color: '#8A6400', bg: '#FFF4D1', border: colors.star },
+  close: { color: colors.good, bg: '#E3F4EC', border: colors.good },
+  plain: { color: colors.accent, bg: colors.accentSoft },
+} as const;
+export type FillTone = keyof typeof FILL;
+
+/**
+ * Hidden words, drawn so they stand out from the real ones. Finish the Quote's
+ * [[n]] blanks show as one blank each (numbered when there are several), or, with
+ * `fills`, filled in with someone's words in the `tone` colour.
+ */
+function Blanked({
+  text,
+  style,
+  fills,
+  tone = 'plain',
+  numbered,
+}: {
+  text: string;
+  style?: StyleProp<TextStyle>;
+  fills?: string[];
+  tone?: FillTone;
+  numbered?: boolean;
+}) {
+  const pieces = text.split(new RegExp(BLANK_MARK.source));
+  // split with one capture group gives [text, n, text, n, …]
   return (
     <Text style={style}>
-      {parts.map((p, i) => (
-        <Text key={i}>
-          {p}
-          {i < parts.length - 1 ? <Text style={styles.blank}>{BLANK}</Text> : null}
-        </Text>
-      ))}
+      {pieces.map((p, i) => {
+        if (i % 2 === 1) {
+          const n = Number(p);
+          return fills ? (
+            <Text key={i} style={[styles.fill, { color: FILL[tone].color, backgroundColor: FILL[tone].bg }]}>
+              {fills[n - 1] ?? '…'}
+            </Text>
+          ) : (
+            <Text key={i} style={styles.blank}>
+              {numbered ? `(${n})` : ''}
+              {BLANK}
+            </Text>
+          );
+        }
+        const parts = p.split(BLANK);
+        return (
+          <Text key={i}>
+            {parts.map((q, j) => (
+              <Text key={j}>
+                {q}
+                {j < parts.length - 1 ? <Text style={styles.blank}>{BLANK}</Text> : null}
+              </Text>
+            ))}
+          </Text>
+        );
+      })}
     </Text>
   );
 }
 
-/** The note as guessers see it: hidden words blanked, the asked person as ???. */
-export function QuestionCard({ q, large }: { q: MaskedQuestion; large?: boolean }) {
+/**
+ * The note as guessers see it: hidden words blanked, the asked person as ???.
+ * Finish the Quote: `fills` fills the blanks in (in the `tone` colour); `bare` drops the card and heading.
+ */
+export function QuestionCard({
+  q,
+  large,
+  fills,
+  tone,
+  bare,
+}: {
+  q: MaskedQuestion;
+  large?: boolean;
+  fills?: string[];
+  tone?: FillTone;
+  bare?: boolean;
+}) {
   const [punchShown, setPunchShown] = useState(false);
-  const size = large ? 19 : 16.5;
+  const finish = q.blanks != null;
+  const numbered = (q.blanks ?? 0) > 1;
+  const blanked = (text: string, style?: StyleProp<TextStyle>) => (
+    <Blanked text={text} style={style} fills={fills} tone={tone} numbered={numbered} />
+  );
+  const size = large ? 19 : bare ? 15.5 : 16.5;
   const lineStyle = { fontSize: size, lineHeight: size * 1.4, color: colors.ink };
   const setup = q.punchline >= 0 ? q.lines.slice(0, q.punchline) : q.lines;
   const punch = q.punchline >= 0 ? q.lines.slice(q.punchline) : [];
@@ -62,29 +128,38 @@ export function QuestionCard({ q, large }: { q: MaskedQuestion; large?: boolean 
   const line = (l: MaskedQuestion['lines'][number]) => (
     <View key={l.id}>
       {q.type === 'fact' ? (
-        <Blanked text={l.text} style={lineStyle} />
+        blanked(l.text, lineStyle)
       ) : q.type === 'joke' ? (
         <Text style={lineStyle}>
           {l.character ? <Text style={styles.who}>{l.character}: </Text> : null}
-          <Blanked text={l.character ? quoted({ text: l.text, kind: l.kind }) : l.text} style={!l.character && styles.italic} />
+          {blanked(l.character ? quoted({ text: l.text, kind: l.kind }) : l.text, !l.character && styles.italic)}
         </Text>
       ) : (
         <Text style={lineStyle}>
           <Text style={[styles.who, l.asked && styles.asked]}>{l.who ?? '???'}: </Text>
-          <Blanked text={quoted({ text: l.text, kind: l.kind })} style={l.kind === 'paraphrase' && styles.italic} />
+          {blanked(quoted({ text: l.text, kind: l.kind }), l.kind === 'paraphrase' && styles.italic)}
         </Text>
       )}
-      {l.note ? <Blanked text={l.note} style={styles.lineNote} /> : null}
+      {l.note ? blanked(l.note, styles.lineNote) : null}
     </View>
   );
 
-  return (
-    <Card style={{ gap: large ? 12 : 8 }}>
-      <Text style={styles.kicker}>{QUESTION_TITLE[q.type].toUpperCase()}</Text>
-      {q.context ? <Blanked text={q.context} style={styles.context} /> : null}
+  const body = (
+    <>
+      {finish && q.about ? (
+        <Text style={styles.kicker}>{q.type === 'joke' ? `JOKE · TOLD BY ${q.about.toUpperCase()}` : `A FACT ABOUT ${q.about.toUpperCase()}`}</Text>
+      ) : null}
+      {q.context ? blanked(q.context, styles.context) : null}
       {setup.map(line)}
       {punch.length > 0 && punchShown ? punch.map(line) : null}
       {punch.length > 0 && !punchShown ? <RevealButton onPress={() => setPunchShown(true)} /> : null}
+    </>
+  );
+  if (bare) return <View style={{ gap: 6 }}>{body}</View>;
+  return (
+    <Card style={{ gap: large ? 12 : 8 }}>
+      <Text style={styles.kicker}>{finish ? 'FINISH THE QUOTE' : QUESTION_TITLE[q.type].toUpperCase()}</Text>
+      {body}
     </Card>
   );
 }
@@ -346,6 +421,7 @@ const styles = StyleSheet.create({
   bannerRow: { flexDirection: 'row', gap: space.sm },
   tagText: { fontSize: 11.5, fontWeight: '800', letterSpacing: 0.3 },
   blank: { color: colors.accent, fontWeight: '800' },
+  fill: { fontWeight: '800', borderRadius: 4 },
   kicker: { fontSize: 11.5, fontWeight: '800', letterSpacing: 0.6, color: colors.sub },
   context: { fontSize: 14, color: colors.sub, fontStyle: 'italic', lineHeight: 20 },
   who: { fontWeight: '800', color: colors.ink },
