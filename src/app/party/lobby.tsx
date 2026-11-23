@@ -6,10 +6,10 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { PartyBanner, Tag } from '@/components/party/PartyKit';
 import { StepButton, SwitchRow, ui } from '@/components/SettingsKit';
-import { Avatar, Button, Card, EmptyState, SectionTitle } from '@/components/ui';
+import { Avatar, Button, Card, EmptyState, SectionTitle, Segmented } from '@/components/ui';
 import { notify } from '@/lib/confirm';
 import { useParty, usePartyView } from '@/lib/party/session';
-import { MAX_PLAYERS, MIN_PLAYERS } from '@/lib/party/types';
+import { MAX_PLAYERS, MIN_PLAYERS, PARTY_MODES, PartyMode } from '@/lib/party/types';
 import { useSettings } from '@/lib/store';
 import { colors, space } from '@/lib/theme';
 
@@ -144,6 +144,19 @@ export default function LobbyScreen() {
       <View>
         <SectionTitle>Settings{view.isHost ? '' : ' (the host chooses)'}</SectionTitle>
         <Card style={ui.card}>
+          <View style={[styles.mode, ui.rowBorder]}>
+            <Text style={ui.inlineLabel}>Game</Text>
+            {view.isHost ? (
+              <Segmented<PartyMode>
+                value={s.mode ?? 'who'}
+                onChange={(mode) => act({ t: 'settings', settings: { mode } })}
+                options={PARTY_MODES.map((m) => ({ value: m.value, label: m.label }))}
+              />
+            ) : (
+              <Text style={styles.modeName}>{PARTY_MODES.find((m) => m.value === (s.mode ?? 'who'))?.label}</Text>
+            )}
+            <Text style={styles.body}>{PARTY_MODES.find((m) => m.value === (s.mode ?? 'who'))?.about}</Text>
+          </View>
           <View style={[ui.inline, ui.rowBorder]}>
             <Text style={ui.inlineLabel}>Notes per turn</Text>
             {view.isHost ? (
@@ -229,6 +242,8 @@ const styles = StyleSheet.create({
   name: { fontSize: 16, fontWeight: '800', color: colors.ink, flexShrink: 1 },
   status: { fontSize: 13, color: colors.sub },
   body: { fontSize: 14, color: colors.sub, lineHeight: 20 },
+  mode: { gap: space.sm, paddingVertical: 12 },
+  modeName: { fontSize: 17, fontWeight: '800', color: colors.ink },
   value: { fontSize: 17, fontWeight: '800', color: colors.ink, minWidth: 24, textAlign: 'center' },
   summary: { fontSize: 14.5, fontWeight: '700', color: colors.ink, textAlign: 'center' },
   warn: { fontSize: 13, color: colors.explicit, textAlign: 'center', lineHeight: 18 },

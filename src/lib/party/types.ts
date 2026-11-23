@@ -9,7 +9,24 @@
  */
 import type { Entry, EntryType, QuoteKind } from '../types';
 
+/**
+ * Which game: "who" is Who Said That? (guess the person, scored automatically);
+ * "finish" is Finish the Quote (players fill in hidden words, the reader picks the best).
+ */
+export type PartyMode = 'who' | 'finish';
+
+export const PARTY_MODES: { value: PartyMode; label: string; about: string }[] = [
+  { value: 'who', label: 'Who Said That?', about: 'Everyone guesses who said it. A point for every right guess.' },
+  {
+    value: 'finish',
+    label: 'Finish the Quote',
+    about: 'The reader hides part of it, everyone writes what goes there, and the reader picks the best.',
+  },
+];
+
 export interface PartySettings {
+  /** Missing in games saved before 1.8: Who Said That?. */
+  mode?: PartyMode;
   /** Notes each reader reads in their turn. */
   perRound: number;
   /** How many times everyone reads. */
@@ -17,7 +34,10 @@ export interface PartySettings {
   allowExplicit: boolean;
 }
 
-export const DEFAULT_PARTY_SETTINGS: PartySettings = { perRound: 3, laps: 1, allowExplicit: false };
+export const DEFAULT_PARTY_SETTINGS: PartySettings = { mode: 'who', perRound: 3, laps: 1, allowExplicit: false };
+
+/** Finish the Quote: the most characters in one blank's answer. */
+export const MAX_ANSWER = 140;
 export const MAX_PLAYERS = 8;
 export const MIN_PLAYERS = 2;
 
@@ -91,9 +111,27 @@ export interface Question {
   locked?: Record<string, boolean>;
   /** Player id → when they last changed their guess (the host locks it a few seconds later). */
   changedAt?: Record<string, number>;
+  /** Finish the Quote only. Locking, changedAt and the countdown work as for guesses. */
+  finish?: FinishRound;
 }
 
-export type Stage = 'draw' | 'preparing' | 'guessing' | 'revealed';
+/** Finish the Quote: one note's blanks, answers and the reader's picks. */
+export interface FinishRound {
+  showContext: boolean;
+  /** What each blank really says, in order. */
+  real: string[];
+  /** Player id → their words for each blank. */
+  answers: Record<string, string[]>;
+  /** Answering players in a random order, for judging without names. */
+  order: string[];
+  /** Player whose answer the reader picked as the best. */
+  best: string | null;
+  /** Players whose answers the reader marked as very close. */
+  close: string[];
+}
+
+/** "guessing" is answering in Finish the Quote; "judging" (Finish the Quote only) is the reader picking. */
+export type Stage = 'draw' | 'preparing' | 'guessing' | 'judging' | 'revealed';
 
 export interface HistoryItem {
   n: number;
@@ -104,6 +142,8 @@ export interface HistoryItem {
   contributor: string;
   localNames: Record<string, string>;
   guesses: Record<string, string>;
+  /** Finish the Quote: the question as it was shown, and the round's answers and picks. */
+  finish?: FinishRound & { question: MaskedQuestion };
 }
 
 export interface PartyState {
@@ -137,7 +177,8 @@ export type PartyAction =
   | { t: 'start' }
   | { t: 'draw' }
   | { t: 'skip' }
-  | { t: 'lockIn'; askLineId: string | null; masks: string[] }
+  /** showContext: Finish the Quote, whether the context and line notes are shown. */
+  | { t: 'lockIn'; askLineId: string | null; masks: string[]; showContext?: boolean }
   /** Choose (or change to) a person. Counts straight away; lock: true locks it too (pretend players). */
   | { t: 'guess'; personId: string; lock?: boolean }
   /** Lock your guess now (the countdown ended, or Lock in now). */
@@ -145,6 +186,15 @@ export type PartyAction =
   /** Take back a guess that isn't locked yet. */
   | { t: 'unguess' }
   | { t: 'reveal' }
+  /** Finish the Quote: send (or change) your words for the blanks. lock: true locks them too (pretend players). */
+  | { t: 'answer'; texts: string[]; lock?: boolean }
+  | { t: 'lockAnswer' }
+  /** Take back an answer that isn't locked yet, to change it. */
+  | { t: 'unanswer' }
+  /** The reader stops waiting for answers and starts judging. */
+  | { t: 'closeAnswers' }
+  /** The reader's picks, as positions in the judging list. */
+  | { t: 'judge'; best: number | null; close: number[] }
   | { t: 'next' }
   | { t: 'end' }
   | { t: 'playAgain' };
@@ -165,7 +215,10 @@ export interface MaskedLine {
   kind: QuoteKind;
 }
 
-/** The note as the guessers see it: hidden words blanked, no date, no related people, no contributor. */
+/**
+ * The note as the guessers see it: hidden words blanked, no date, no related people, no contributor.
+ * Finish the Quote: each run of hidden words is one blank, written [[1]], [[2]]… in the texts.
+ */
 export interface MaskedQuestion {
   type: EntryType;
   context: string;
@@ -173,6 +226,20 @@ export interface MaskedQuestion {
   /** Jokes: index of the first punchline line, -1 for none. */
   punchline: number;
   explicit: boolean;
+  /** Finish the Quote: how many blanks there are. */
+  blanks?: number;
+  /** Finish the Quote: who told the joke, or who the fact is about (null when hidden or nobody). */
+  about?: string | null;
+}
+
+/** One answer in Finish the Quote, as everyone sees it at the reveal. */
+export interface FinishAnswer {
+  name: string;
+  color: string;
+  texts: string[];
+  best: boolean;
+  close: boolean;
+  mine: boolean;
 }
 
 export interface GuessOption {
@@ -190,6 +257,8 @@ export interface Reveal {
   rightNames: string[];
   myGuess: GuessOption | null;
   contributorName: string;
+  /** Finish the Quote: the real words for each blank, and everyone's answers. */
+  finish?: { real: string[]; answers: FinishAnswer[] };
 }
 
 export interface PartyView {
@@ -236,6 +305,10 @@ export interface PartyView {
   /** Who has chosen but whose guess isn't locked yet. */
   choosing: string[];
   reveal: Reveal | null;
+  /** Finish the Quote: your words for the blanks, as the host has them. */
+  myAnswer: string[] | null;
+  /** Finish the Quote, reader only, while judging: the answers without names, and the real words. */
+  judging: { answers: { index: number; texts: string[] }[]; real: string[] } | null;
   history: {
     n: number;
     readerName: string;
@@ -245,6 +318,8 @@ export interface PartyView {
     myGuess: GuessOption | null;
     /** null when you were the reader. */
     right: boolean | null;
+    /** Finish the Quote: the question, the real words, your answer and how it did. */
+    finish?: { question: MaskedQuestion; real: string[]; mine: string[] | null; best: boolean; close: boolean; bestName: string | null };
   }[];
   poolLeft: number;
   /** Your earlier picks not yet played (pre-ticked when you add notes again). */

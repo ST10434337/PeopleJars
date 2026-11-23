@@ -2,7 +2,7 @@
 
 The master plan for the next version, kept in one file so any chat can pick it up.
 
-**Status:** steps 1–6 shipped in 1.5.0. Version 1.6 ([partial dates](#16-partial-dates), the [smaller changes](#16-smaller-changes), [secrets](#16-secrets) and the [1.6.1 fix](#161-fixes)) is merged into `master`. [Version 1.7.0](#version-17) is built and tested on a phone, on `feature/1.7`: the [note viewer](#17-note-viewer), [sharing a note as a picture](#17-share-a-note-as-a-picture) and [Find duplicates](#17-find-duplicates). Next: the pull request, then build and send it with [UPDATING.md](UPDATING.md), the guide for people on 1.5 or 1.6. After that, 1.8: [Finish the Quote](#party-modes). Don't implement a section until it has been approved in chat.
+**Status:** steps 1–6 shipped in 1.5.0. Version 1.6 ([partial dates](#16-partial-dates), the [smaller changes](#16-smaller-changes), [secrets](#16-secrets) and the [1.6.1 fix](#161-fixes)) is merged into `master`. [Version 1.7.0](#version-17) is merged into `master` too: the [note viewer](#17-note-viewer), [sharing a note as a picture](#17-share-a-note-as-a-picture) and [Find duplicates](#17-find-duplicates). It goes out with [UPDATING.md](UPDATING.md), the guide for people on 1.5 or 1.6. [Version 1.8](#version-18) is under way on `feature/1.8`: [Finish the Quote](#18-finish-the-quote) is built and played in the web preview, not yet on phones. Don't implement a section until it has been approved in chat.
 
 How to use this file:
 
@@ -716,6 +716,59 @@ Settings → **Find duplicates** (`src/app/settings/duplicates.tsx`): notes that
 
 ---
 
+## 1.8: Finish the Quote
+
+A second party game, picked in the lobby. The reader hides part of a note, everyone writes what they think fills the gap, and the reader picks the best. Built 2026-11-23 on `feature/1.8`.
+
+**Choosing the game** (`src/app/party/lobby.tsx`): a **Game** row at the top of the lobby's settings. The host switches between **Who Said That?** (the default) and **Finish the Quote**; everyone else sees which one it is and what it's about (`PARTY_MODES` in `src/lib/party/types.ts`, `PartySettings.mode`). Games saved before 1.8 have no mode and play as Who Said That?.
+
+**The reader hides words** (`PrepareFinish` in `src/components/party/FinishKit.tsx`):
+- **Any words,** like Cards Against Humanity. The end of the note is hidden to start with (`finishDefaultMasks` in `src/lib/party/words.ts`): a joke's punchline, otherwise the last 40% of the last line's words, at least one word, and never the whole line unless it's one word.
+- **Names too.** Names are shown unless the reader hides them, so "Sarah" or "Sam" can be the gap (`WordPicker` with `finish`).
+- **One blank per gap.** Hidden words next to each other become one blank, so its length gives nothing away. Punctuation stays: "Five more (1)\_\_\_\_\_, then (2)\_\_\_\_\_." Several gaps are numbered.
+- **Show the context** (on to start with, and only offered if the note has any): the note's context and the notes on each line.
+- **Buttons:** **Hide the end** puts the default back, **Show every word** clears it, **Skip** draws another note, and **Lock it in** needs at least one blank.
+- **The question card** says FINISH THE QUOTE, and for a joke or a fact, whose it is ("JOKE · TOLD BY JOSH", "A FACT ABOUT SAZ").
+
+**Everyone else answers** (`Answering`):
+- **A box per blank,** up to 140 characters each (`MAX_ANSWER`). Every blank needs filling.
+- **Locking in works like a guess:** **Send** starts the 3-second countdown, with **Lock in now** and **Cancel**. Cancel takes the answer back and keeps the text to rewrite. The host locks it anyway 4 seconds after the last change, in case the phone drops out.
+- **The reader** sees "2 of 3 answered", who's still deciding, and **Judge the answers now** to stop waiting.
+
+**The reader judges** (`Judge`):
+- **No names:** the answers come in a random order (`FinishRound.order`), with the real words at the top in blue.
+- **Tap the best first** (gold, with a star), **then any that were very close** (green). Tapping the best again unpicks it. **Show everyone** needs a best.
+- **Everyone else** sees "Josh is picking the best…".
+
+**The reveal** (`FinishReveal`): the real words in blue, then everyone's answers with names: the best first, then the close ones, then the rest. History keeps each note with the real words, your answer, and whether it was picked.
+
+**Points:** 1 for the best answer and 1 for each very close one. The reader doesn't score on their own note.
+
+**When things go wrong:**
+- **Nobody answered:** straight to the reveal, which says "Nobody answered."
+- **The reader drops out** while people answer or while judging: everyone sees the real words, nobody scores, and the game carries on.
+
+**How it's sent** (`src/lib/party/types.ts`, `host.ts`):
+- **Blanks** travel in the note's text as `[[1]]`, `[[2]]`… (`maskFinish`). Other players only get the note with blanks; the hidden words reach them at the reveal, as in Who Said That?.
+- **New actions:** `answer`, `lockAnswer`, `unanswer`, `closeAnswers` and `judge`. `judge` sends positions in the shuffled order, so the reader's phone never learns who wrote what. `lockIn` gains `showContext`.
+- **New stage:** `judging`, between `guessing` and `revealed`.
+- **`PARTY_VERSION` is 4.** A 1.7 phone can't join a 1.8 party, or the other way round; it gets the "update" message.
+- **Pretend players** answer with silly endings, and a pretend reader picks a random best and sometimes a close one.
+
+**Tested in the web preview** (as the host, with pretend players Josh and Saz):
+- Picking the game in the lobby.
+- Answering a joke with its punchline hidden as one blank; the countdown, Cancel (text kept) and Lock in now.
+- A pretend reader judging, and the reveal colours.
+- My own turn as reader: the end hidden to start with, then also hiding "minutes", which made 2 blanks.
+- Judging without names, picking a best and a close one, and the reveal with names.
+- Scores (Josh 4, Luke 3, Saz 1), History, End game ("Josh wins!") and Done.
+
+**Not tried yet:** on real phones (it changes the party messages, so it needs two phones both on 1.8), someone joining mid-game in Finish the Quote, and a reader dropping out while judging.
+
+**Ideas for later:** keep a great answer as a note ([Save from the party to your jar](#party-adding-notes)), and letting players vote instead of the reader.
+
+---
+
 ## Tech notes
 
 - **Expo SDK 58.** Check the versioned docs before using any Expo API (see `AGENTS.md`).
@@ -767,7 +820,7 @@ Settings → **Find duplicates** (`src/app/settings/duplicates.tsx`): notes that
 - **Change your mind after locking in:** today a guess is final once its 3-second countdown ends. Let a guesser tap **Change** and pick again until the reveal. Auto-reveal would then wait for them again, and the host's own auto-lock would need to allow it too.
 - **Speed points** (Kahoot style) and an optional timer.
 - **More modes:** fuller versions of these, plus more, are in the inbox under [Party modes](#party-modes).
-  - **Finish the Quote:** hide the ending; the reader picks the best guess.
+  - ~~**Finish the Quote:** hide the ending; the reader picks the best guess.~~ → built, see [1.8: Finish the Quote](#18-finish-the-quote).
   - **Story Time:** guess what was happening; the person who added it tells the story.
 - **Practice on your own:** the app hides the names and you guess from your own jar.
 - **Stats:** your own stats on Profile, and stats for a search in Explore.
@@ -817,6 +870,12 @@ Agreed 2026-11-22, on `feature/1.7`, one pull request at the end. Each one is de
 
 Nothing goes to Expo (no `eas update`, no cloud build). Test builds are `npm run apk` on this PC, installed over USB.
 
+### Version 1.8
+
+Started 2026-11-23 on `feature/1.8`. It changes the party messages (`PARTY_VERSION` 4), so every phone needs 1.8 to play together.
+
+1. ~~**[Finish the Quote](#party-modes)** as a second party game.~~ → built, see [1.8: Finish the Quote](#18-finish-the-quote).
+
 ### Dates and logging
 
 - ~~**Partial dates:** a note dated by year, month, day, or day and time, without making up the missing parts. Picked with a Day · Month · Year switch, plus a Now button.~~ → built, see [1.6: Partial dates](#16-partial-dates).
@@ -856,9 +915,7 @@ Today's game becomes one mode of several.
 
 - **Who Said That?** Today's game: the reader reads, everyone picks the person, and it's tallied automatically. This is the default.
 - **Who Said That? Speed edition:** Kahoot style. Correct answers score more the faster they're locked in, e.g. 5, 4, 3… Exact points to decide. Extends [Later](#later) → Speed points.
-- **Finish the Quote** (high on the list): the reader hides the ending, or any part. Players type what comes next, and the reader picks the best or funniest. Judged, not tallied.
-  - **Context:** decide what's shown, the whole note's context and the notes on each line.
-  - **Answers:** everyone's answers show to all players at the reveal, reusing History.
+- ~~**Finish the Quote** (high on the list): the reader hides the ending, or any part. Players type what comes next, and the reader picks the best or funniest. Judged, not tallied.~~ → built, see [1.8: Finish the Quote](#18-finish-the-quote).
 - **What's the Story?** (Later's "Story Time"): players see the quote with no context and write what they think was happening. Then the real context is revealed.
   - **Judging, either:** the reader judges, **or**
   - **Swap judging:** each player gets someone else's answer at random, without knowing whose, and marks it right or wrong.
